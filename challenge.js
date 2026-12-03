@@ -6,6 +6,8 @@
 
   globalThis.mountCadenzaChallenges = function ({ onRoom, onLeave }) {
     const heading = document.getElementById('challenge-heading');
+    const modes = document.getElementById('game-modes');
+    const modeStatus = document.getElementById('mode-status');
     const status = document.getElementById('challenge-status');
     const error = document.getElementById('challenge-error');
     const create = document.getElementById('challenge-create');
@@ -84,7 +86,8 @@
     }
 
     function render() {
-      heading.textContent = id ? 'Challenge' : 'Solo';
+      heading.hidden = !id;
+      modes.hidden = modeStatus.hidden = Boolean(id);
       create.hidden = Boolean(id && !room?.result && !unavailable);
       create.textContent = id ? 'New challenge' : 'Challenge a friend';
       join.hidden = !id || Boolean(room) || unavailable;

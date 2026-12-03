@@ -6,7 +6,8 @@
   <title>Cadenza — Classical Composer Deduction</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
-    [data-game-screen][hidden] { display: none !important; }
+    [data-game-screen][hidden], #game-modes[hidden] { display: none !important; }
+    [data-game-mode][aria-pressed="true"] { border-color: #8C4A47; color: #8C4A47; }
     :root {
       --paper: #F9F7F2;
       --paper-alt: #F1EDE4;
@@ -105,13 +106,19 @@
   <main class="w-full max-w-[740px] mx-auto px-5 py-6 flex-1 flex flex-col gap-6">
     <section aria-label="Multiplayer" class="border-b border-[#DCD6C9] pb-3 text-xs text-[#3D3B35]">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="challenge-heading" class="font-serif-display text-base text-[#22201C]">Solo</h2>
+        <div id="game-modes" role="group" aria-label="Game mode" class="flex items-center gap-3">
+          <button type="button" data-game-mode="solo" aria-pressed="true" class="border-b border-transparent py-1 font-medium hover:text-[#8C4A47]">Solo</button>
+          <button type="button" data-game-mode="daily" aria-pressed="false" class="border-b border-transparent py-1 font-medium hover:text-[#8C4A47]">Daily</button>
+          <button type="button" data-game-mode="setlist" aria-pressed="false" class="border-b border-transparent py-1 font-medium hover:text-[#8C4A47]">Setlist</button>
+        </div>
+        <h2 id="challenge-heading" hidden class="font-serif-display text-base text-[#22201C]">Challenge</h2>
         <div class="flex flex-wrap items-center gap-3">
           <button id="challenge-create" type="button" class="font-medium text-[#8C4A47] hover:underline underline-offset-4 disabled:opacity-35">Challenge a friend</button>
           <button id="challenge-join" type="button" hidden class="font-medium text-[#8C4A47] hover:underline underline-offset-4 disabled:opacity-35">Join challenge</button>
-          <button id="challenge-leave" type="button" hidden class="hover:underline underline-offset-4 disabled:opacity-35">Play solo</button>
+          <button id="challenge-leave" type="button" hidden class="hover:underline underline-offset-4 disabled:opacity-35">Leave challenge</button>
         </div>
       </div>
+      <p id="mode-status" role="status" class="mt-1 empty:hidden"></p>
       <p id="challenge-status" role="status" class="mt-1 empty:hidden"></p>
       <p id="challenge-error" role="status" class="mt-1 empty:hidden text-[#8C4A47]"></p>
       <div id="challenge-share" hidden class="mt-2">
@@ -284,6 +291,7 @@
   </div>
 
   <script src="catalog.js"></script>
+  <script src="modes.js"></script>
   <script src="challenge.js"></script>
   <script>
     (function () {
@@ -792,10 +800,14 @@
         stats: loadStats()
       };
       let soloRound = null;
+      let modeRun = null;
       let activeChallenge = null;
+      let suspendedRound = null;
+      const modes = globalThis.CadenzaModes;
 
       function getCurrentPiece() {
         if (activeChallenge) return CURATED_PIECE_MAP[activeChallenge.pieceId];
+        if (modeRun) return modes.currentPiece(modeRun);
         return PIECES[state.deck[state.deckPos % state.deck.length]];
       }
 
@@ -874,6 +886,8 @@
       const elVisualizerCanvas = document.getElementById('visualizer-canvas');
       const elVisualizerLabel = document.getElementById('visualizer-label');
       const elToast = document.getElementById('toast');
+      const elModeStatus = document.getElementById('mode-status');
+      const modeButtons = document.querySelectorAll('[data-game-mode]');
 
       let toastTimer = null;
       function showToast(msg) {
@@ -934,10 +948,38 @@
           elDiffBadge.textContent = 'Challenge excerpt';
           return;
         }
+        if (modeRun?.mode === 'daily') {
+          elPieceCounter.textContent = 'Daily';
+          elDiffBadge.textContent = modeRun.date;
+          return;
+        }
+        if (modeRun?.mode === 'setlist') {
+          elPieceCounter.textContent = `${modeRun.index + 1} / ${modeRun.rounds.length}`;
+          elDiffBadge.textContent = 'Setlist excerpt';
+          return;
+        }
         const idx = state.deckPos % state.deck.length;
         const num = String(idx + 1).padStart(2, '0');
         elPieceCounter.textContent = `${num} / ${state.deck.length}`;
         elDiffBadge.textContent = `Fig. ${idx + 1}. Conservatoire`;
+      }
+
+      function renderModeStatus() {
+        const selected = modeRun?.mode || 'solo';
+        modeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.gameMode === selected)));
+        if (selected === 'daily') {
+          const streak = modes.dailyStreak(modeRun);
+          const base = modes.complete(modeRun) ? 'Next excerpt at 00:00 UTC.' : 'The same excerpt for everyone today.';
+          elModeStatus.textContent = streak ? `${base} Solved ${streak} ${streak === 1 ? 'day' : 'days'} in a row.` : base;
+        } else if (selected === 'setlist') {
+          const { solved, points, maximum } = modes.totals(modeRun);
+          const score = `${solved}/${modeRun.rounds.length} solved · ${points}/${maximum} points`;
+          elModeStatus.textContent = modes.complete(modeRun)
+            ? `Setlist complete. ${score}. Best ${modes.bestSetlist()}/${maximum}.`
+            : `${score}. Solve on the first guess for 6 points, one fewer per extra guess.`;
+        } else {
+          elModeStatus.textContent = '';
+        }
       }
 
       function renderGuessPips() {
@@ -961,11 +1003,14 @@
 
       function renderHintBar() {
         const piece = getCurrentPiece();
-        elBtnHint.hidden = elBtnSkip.hidden = Boolean(activeChallenge);
-        elBtnGiveUp.textContent = activeChallenge ? 'Give up' : 'Reveal';
+        const scoredMode = Boolean(activeChallenge || modeRun);
+        elBtnHint.hidden = elBtnSkip.hidden = scoredMode;
+        elBtnGiveUp.textContent = scoredMode ? 'Give up' : 'Reveal';
 
-        if (activeChallenge) {
-          elHintDisplay.textContent = 'Six guesses to identify the composer.';
+        if (scoredMode) {
+          elHintDisplay.textContent = modeRun?.mode === 'setlist' && !activeChallenge
+            ? `${piece.excerptDuration}-second excerpt · ${MAX_GUESSES} guesses`
+            : 'Six guesses to identify the composer.';
         } else if (state.hintRevealed) {
           elHintDisplay.innerHTML = `
             <span class="italic font-serif-display text-[#8C4A47] mr-1">Note:</span>
@@ -1029,13 +1074,21 @@
       }
 
       function buildShareText() {
+        if (!activeChallenge && modeRun?.mode === 'setlist' && modes.complete(modeRun)) {
+          const { solved, points, maximum } = modes.totals(modeRun);
+          const scores = modeRun.rounds.map(round => `${round.status === 'won' ? round.guesses.length : 'X'}/${MAX_GUESSES}`);
+          return `CADENZA · Setlist · ${solved}/${modeRun.rounds.length} solved · ${points}/${maximum} points\n${scores.join(' · ')}`;
+        }
         const icon = s => (s === 'exact' ? '🟩' : s === 'close' ? '🟨' : '⬛');
         const rows = state.guesses.map(g => {
           const e = g.eval;
           return [e.nameRes, e.birthRes, e.periodRes, e.natRes].map(x => icon(x.status)).join('');
         });
         const score = state.status === 'won' ? `${state.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
-        const mode = activeChallenge ? 'Challenge' : `${DIFF_LABEL} (#${(state.deckPos % state.deck.length) + 1}/${state.deck.length})`;
+        let mode = `${DIFF_LABEL} (#${(state.deckPos % state.deck.length) + 1}/${state.deck.length})`;
+        if (activeChallenge) mode = 'Challenge';
+        else if (modeRun?.mode === 'daily') mode = `Daily ${modeRun.date}`;
+        else if (modeRun?.mode === 'setlist') mode = `Setlist ${modeRun.index + 1}/${modeRun.rounds.length}`;
         return `CADENZA · ${mode} · ${score}\n${rows.join('\n')}`;
       }
 
@@ -1078,6 +1131,9 @@
         const piece = getCurrentPiece();
         const target = getTargetComposer();
         const isWin = state.status === 'won';
+        const isSetlist = !activeChallenge && modeRun?.mode === 'setlist';
+        const setlistComplete = isSetlist && modes.complete(modeRun);
+        const nextLabel = isSetlist ? (setlistComplete ? 'New setlist' : 'Next excerpt') : 'Next Piece →';
 
         elRevealCard.classList.remove('hidden', 'border-[#2E5E4E]', 'border-[#8C4A47]');
         elRevealCard.classList.add(isWin ? 'border-[#2E5E4E]' : 'border-[#8C4A47]');
@@ -1098,19 +1154,17 @@
               <p class="text-[11px] font-mono text-[#78756E] pt-0.5">Source: ${piece.performer} · Wikimedia Commons</p>
             </div>
             <div class="flex sm:flex-col gap-2 shrink-0 pt-1">
-              ${activeChallenge ? '' : `<button id="btn-next-piece" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-[2px] bg-[#22201C] hover:bg-[#3D3B35] text-[#F9F7F2] text-xs font-medium tracking-wide transition">
-                Next Piece →
-              </button>`}
+              ${!activeChallenge && modeRun?.mode !== 'daily' ? `<button id="btn-next-piece" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-[2px] bg-[#22201C] hover:bg-[#3D3B35] text-[#F9F7F2] text-xs font-medium tracking-wide transition">
+                ${nextLabel}
+              </button>` : ''}
               <button id="btn-share-result" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-[2px] bg-transparent hover:bg-[#EFECE4] text-[#22201C] border border-[#D8D2C5] text-xs font-medium tracking-wide transition">
-                Copy Result
+                ${setlistComplete ? 'Copy Setlist' : 'Copy Result'}
               </button>
             </div>
           </div>
         `;
 
-        document.getElementById('btn-next-piece')?.addEventListener('click', () => {
-          advancePiece();
-        });
+        document.getElementById('btn-next-piece')?.addEventListener('click', isSetlist ? advanceSetlist : advancePiece);
         document.getElementById('btn-share-result').addEventListener('click', () => {
           copyToClipboard(buildShareText());
         });
@@ -1161,6 +1215,7 @@
 
       function renderAll(animateLastIndex = -1) {
         renderDifficultyBar();
+        renderModeStatus();
         renderGuessPips();
         renderHintBar();
         renderGuessRows(animateLastIndex);
@@ -1171,23 +1226,86 @@
       // =========================================================================
       // 7. ROUND LIFECYCLE & GUESS SUBMISSION
       // =========================================================================
-      function startRound() {
-        audioEngine.stop();
-        state.guesses = [];
-        state.status = 'playing';
-        state.hintRevealed = false;
-        state.selectedComposerId = null;
-        elInput.value = '';
+      function captureRound() {
+        return {
+          guesses: state.guesses, status: state.status, hintRevealed: state.hintRevealed,
+          selectedComposerId: state.selectedComposerId, input: elInput.value
+        };
+      }
+
+      function applyRound({ guesses = [], status = 'playing', hintRevealed = false, selectedComposerId = null, input = '' } = {}) {
+        Object.assign(state, { guesses, status, hintRevealed, selectedComposerId, dropdownActiveIdx: -1 });
+        elInput.value = input;
         elInputFeedback.textContent = '';
+        elAutocomplete.classList.add('hidden');
+      }
+
+      function applyRecordedRound(round) {
+        const target = getTargetComposer();
+        const guesses = round.guesses.map(id => {
+          const composer = COMPOSER_MAP[id];
+          return { composer, eval: evaluateGuess(composer, target) };
+        });
+        applyRound({ guesses, status: round.status });
+      }
+
+      function restartPlayback() {
+        audioEngine.stop();
+        audioEngine.errorMsg = '';
         renderAll();
         audioEngine.resolvePieceUrls(getCurrentPiece()).catch(() => {});
       }
 
+      function selectMode(mode) {
+        if (activeChallenge || !['solo', 'daily', 'setlist'].includes(mode)) return;
+        const current = modeRun?.mode || 'solo';
+        const nextDaily = mode === 'daily' ? modes.daily() : null;
+        if (mode === current && (!nextDaily || nextDaily.date === modeRun.date)) return;
+        if (current === 'solo') soloRound = captureRound();
+        modeRun = nextDaily || (mode === 'setlist' ? modes.setlist() : null);
+        if (modeRun) applyRecordedRound(modeRun.rounds[modeRun.index]);
+        else applyRound(soloRound);
+        restartPlayback();
+      }
+
       function advancePiece() {
-        if (activeChallenge) return;
+        if (activeChallenge || modeRun) return;
         state.deckPos = (state.deckPos + 1) % state.deck.length;
-        startRound();
+        applyRound();
+        restartPlayback();
         showToast(`Loaded Question ${state.deckPos + 1} of ${state.deck.length}`);
+      }
+
+      function advanceSetlist() {
+        if (activeChallenge || modeRun?.mode !== 'setlist' || state.status === 'playing') return;
+        if (modes.complete(modeRun)) modeRun = modes.setlist(true);
+        else {
+          modeRun.index += 1;
+          modes.persist(modeRun);
+        }
+        applyRecordedRound(modeRun.rounds[modeRun.index]);
+        restartPlayback();
+      }
+
+      function recordProgress() {
+        if (modeRun) {
+          const round = modeRun.rounds[modeRun.index];
+          round.guesses = state.guesses.map(entry => entry.composer.id);
+          round.status = state.status;
+          modes.persist(modeRun);
+          return;
+        }
+        if (state.status === 'playing') return;
+        state.stats.played += 1;
+        if (state.status === 'won') {
+          state.stats.won += 1;
+          state.stats.streak += 1;
+          state.stats.bestStreak = Math.max(state.stats.streak, state.stats.bestStreak);
+          state.stats.dist[state.guesses.length - 1] += 1;
+        } else {
+          state.stats.streak = 0;
+        }
+        saveStats(state.stats);
       }
 
       function submitGuess(composerIdOverride = null) {
@@ -1238,20 +1356,9 @@
         state.selectedComposerId = null;
         elAutocomplete.classList.add('hidden');
 
-        if (comp.id === target.id) {
-          state.status = 'won';
-          state.stats.played += 1;
-          state.stats.won += 1;
-          state.stats.streak += 1;
-          if (state.stats.streak > state.stats.bestStreak) state.stats.bestStreak = state.stats.streak;
-          state.stats.dist[state.guesses.length - 1] += 1;
-          saveStats(state.stats);
-        } else if (state.guesses.length >= MAX_GUESSES) {
-          state.status = 'lost';
-          state.stats.played += 1;
-          state.stats.streak = 0;
-          saveStats(state.stats);
-        }
+        if (comp.id === target.id) state.status = 'won';
+        else if (state.guesses.length >= MAX_GUESSES) state.status = 'lost';
+        recordProgress();
 
         renderAll(state.guesses.length - 1);
       }
@@ -1487,7 +1594,7 @@
       });
 
       elBtnHint.addEventListener('click', () => {
-        if (activeChallenge || state.status !== 'playing' || state.hintRevealed) return;
+        if (activeChallenge || modeRun || state.status !== 'playing' || state.hintRevealed) return;
         state.hintRevealed = true;
         renderHintBar();
       });
@@ -1499,13 +1606,12 @@
           return;
         }
         state.status = 'lost';
-        state.stats.played += 1;
-        state.stats.streak = 0;
-        saveStats(state.stats);
+        recordProgress();
         renderAll();
       });
 
       elBtnSubmit.addEventListener('click', () => submitGuess());
+      modeButtons.forEach(button => button.addEventListener('click', () => selectMode(button.dataset.gameMode)));
 
       // Modals
       document.getElementById('btn-help').addEventListener('click', () => {
@@ -1543,46 +1649,21 @@
           if (!newRound && room.you.status === state.status && room.you.guesses.length === state.guesses.length) return;
 
           if (newRound) {
-            soloRound ||= {
-              guesses: state.guesses,
-              status: state.status,
-              hintRevealed: state.hintRevealed,
-              selectedComposerId: state.selectedComposerId,
-              input: elInput.value
-            };
+            suspendedRound ||= captureRound();
             audioEngine.stop();
             audioEngine.errorMsg = '';
           }
           activeChallenge = { id: room.id, pieceId: room.pieceId };
-          state.guesses = room.you.guesses.map(id => {
-            const composer = COMPOSER_MAP[id];
-            return { composer, eval: evaluateGuess(composer, getTargetComposer()) };
-          });
-          state.status = room.you.status;
-          state.hintRevealed = false;
-          state.selectedComposerId = null;
-          state.dropdownActiveIdx = -1;
-          elInput.value = '';
-          elInputFeedback.textContent = '';
-          elAutocomplete.classList.add('hidden');
+          applyRecordedRound(room.you);
           renderAll(animate ? state.guesses.length - 1 : -1);
           if (newRound) audioEngine.resolvePieceUrls(getCurrentPiece()).catch(() => {});
         },
         onLeave() {
           if (!activeChallenge) return;
-          audioEngine.stop();
-          audioEngine.errorMsg = '';
           activeChallenge = null;
-          state.guesses = soloRound.guesses;
-          state.status = soloRound.status;
-          state.hintRevealed = soloRound.hintRevealed;
-          state.selectedComposerId = soloRound.selectedComposerId;
-          state.dropdownActiveIdx = -1;
-          elInput.value = soloRound.input;
-          elInputFeedback.textContent = '';
-          elAutocomplete.classList.add('hidden');
-          soloRound = null;
-          renderAll();
+          applyRound(suspendedRound);
+          suspendedRound = null;
+          restartPlayback();
         }
       });
 
