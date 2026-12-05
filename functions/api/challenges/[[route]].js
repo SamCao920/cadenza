@@ -67,6 +67,7 @@ function roomResponse(room, tokenHash) {
     const mine = board.players.find(p => p.seat === you.seat);
     const theirs = board.players.find(p => p.seat !== you.seat);
     return {
+      pieceId: board.pieceId,
       composer: COMPOSER_MAP[piecesById.get(board.pieceId).composerId].name,
       result: verdict(score(theirs), score(mine)),
       bonus: board.bonusSeat === mine.seat ? 'you' : board.bonusSeat === theirs.seat ? 'opponent' : null,
