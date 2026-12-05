@@ -17,6 +17,9 @@
     const invite = document.getElementById('challenge-link');
     const copy = document.getElementById('challenge-copy');
     const next = document.getElementById('challenge-next');
+    const bonus = document.getElementById('title-bonus-form');
+    const answer = document.getElementById('piece-title');
+    const submitTitle = document.getElementById('submit-title');
     const final = document.getElementById('match-final');
     const title = document.getElementById('match-title');
     const again = document.getElementById('match-again');
@@ -78,21 +81,25 @@
     function summary() {
       if (!room) return id && !unavailable ? 'Join your friend for a composer challenge.' : '';
       if (room.result) return '';
+      if (room.titleBonus === 'waiting') return 'Composer solved. Share your invite to open the title bonus when your opponent joins.';
+      if (room.titleBonus === 'open') return 'Composer solved. Name the piece before your opponent solves the composer.';
+      if (room.titleBonus === 'earned' && !room.roundResult) return 'Correct title. You earned a bonus point.';
       if (!room.opponent) return 'Send your friend the link. You can play the first excerpt while you wait.';
       if (room.roundResult) {
         const last = room.history.at(-1);
         const outcome = { win: 'You won this round.', loss: 'Your opponent won this round.', draw: 'Round drawn.' };
         const guesses = n => n === null ? 'unsolved' : n + (n === 1 ? ' guess' : ' guesses');
-        return outcome[last.result] + ' You: ' + guesses(last.you) + ' · Opponent: ' + guesses(last.opponent) + '.';
+        return outcome[last.result] + ' You: ' + guesses(last.you) + ' · Opponent: ' + guesses(last.opponent) + '.' +
+          (last.bonus ? (last.bonus === 'you' ? ' You earned' : ' Your opponent earned') + ' the title bonus (+1).' : '');
       }
       if (room.you.status !== 'playing') return 'Your round is in. Waiting for your opponent to finish.';
       if (room.opponent.status === 'finished') return 'Your opponent has finished. Your turn.';
-      return 'Fewest guesses wins the round. Most rounds won takes the match.';
+      return 'Fewest guesses wins the round. Name the piece before your opponent solves for a bonus point.';
     }
 
     function renderFinal() {
       const { result, tally, total } = room;
-      const sweep = total === 5 && tally.opponent === total;
+      const sweep = total === 5 && room.history.every(r => r.result === 'loss');
       const reviews = {
         win: ['Victory', 'Take a bow.', 'The encore is yours. Your opponent will be in the practice room.'],
         loss: ['Defeat', sweep ? 'A clean sweep.' : 'No encore.',
@@ -110,7 +117,8 @@
       body.replaceChildren();
       room.history.forEach((r, i) => {
         const row = body.insertRow();
-        [String(i + 1) + '. ' + r.composer, r.you ?? 'Unsolved', r.opponent ?? 'Unsolved',
+        [String(i + 1) + '. ' + r.composer, (r.you ?? 'Unsolved') + (r.bonus === 'you' ? ' (+1 title)' : ''),
+          (r.opponent ?? 'Unsolved') + (r.bonus === 'opponent' ? ' (+1 title)' : ''),
           { win: 'Won', loss: 'Lost', draw: 'Draw' }[r.result]].forEach(value => { row.insertCell().textContent = value; });
       });
     }
@@ -129,6 +137,8 @@
       next.hidden = !room?.roundResult || isFinal;
       next.textContent = next.hidden ? 'Next round' : 'Start round ' + (room.round + 1);
       again.disabled = next.disabled = create.disabled = join.disabled = leave.disabled = busy;
+      bonus.hidden = room?.titleBonus !== 'open';
+      submitTitle.disabled = busy;
       final.hidden = !isFinal;
       share.hidden = !room || Boolean(room.opponent) || unavailable;
       if (!share.hidden) invite.value = urlFor(id).href;
@@ -139,6 +149,7 @@
     function accept(nextRoom, animate = false) {
       const showFinal = nextRoom.result && (!room?.result || room.id !== nextRoom.id);
       const advanced = room?.id === nextRoom.id && room.round !== nextRoom.round;
+      if (nextRoom.id !== room?.id || advanced || nextRoom.titleBonus !== 'open') answer.value = '';
       id = nextRoom.id;
       room = nextRoom;
       unavailable = false;
@@ -214,6 +225,14 @@
       history.replaceState(null, '', urlFor(nextRoom.id));
       accept(nextRoom);
     }));
+
+    bonus.addEventListener('submit', event => {
+      event.preventDefault();
+      if (room?.titleBonus !== 'open' || !answer.value.trim()) return;
+      act(async () => {
+        accept(await request(id + '/title', tokenFor(id), 'POST', { round: room.round, title: answer.value.trim() }));
+      });
+    });
 
     again.addEventListener('click', () => create.click());
     next.addEventListener('click', () => act(async () => {

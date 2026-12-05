@@ -1,4 +1,5 @@
 import '../../../catalog.js';
+import { matchesPieceTitle } from '../../../lib/piece-titles.js';
 
 const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES } = globalThis.CadenzaCatalog;
 const piecesById = new Map(CURATED_PIECES.map(piece => [piece.id, piece]));
@@ -36,6 +37,7 @@ async function readRoom(db, id, now) {
     players: players.map(p => ({ ...p, guesses: JSON.parse(p.guesses) }))
   }] : rounds.results.map(row => ({
     pieceId: row.piece_id,
+    bonusSeat: row.title_bonus_seat,
     players: players.map(p => {
       const prefix = p.seat === 1 ? 'host' : 'guest';
       return { ...p, guesses: JSON.parse(row[prefix + '_guesses']), status: row[prefix + '_status'] };
@@ -67,6 +69,7 @@ function roomResponse(room, tokenHash) {
     return {
       composer: COMPOSER_MAP[piecesById.get(board.pieceId).composerId].name,
       result: verdict(score(theirs), score(mine)),
+      bonus: board.bonusSeat === mine.seat ? 'you' : board.bonusSeat === theirs.seat ? 'opponent' : null,
       you: mine.status === 'won' ? mine.guesses.length : null,
       opponent: theirs.status === 'won' ? theirs.guesses.length : null
     };
@@ -75,10 +78,18 @@ function roomResponse(room, tokenHash) {
     you: history.filter(r => r.result === 'win').length,
     opponent: history.filter(r => r.result === 'loss').length
   };
+  for (const board of room.boards) {
+    if (board.bonusSeat) tally[board.bonusSeat === you.seat ? 'you' : 'opponent'] += 1;
+  }
+  let titleBonus = null;
+  if (room.bonusSeat === you.seat) titleBonus = 'earned';
+  else if (room.bonusSeat === 0 && you.status === 'won' && (!opponent || opponent.status === 'playing')) {
+    titleBonus = opponent ? 'open' : 'waiting';
+  }
   const roundResult = completed(room) ? history.at(-1).result : null;
   return json({
     id: room.id, pieceId: room.pieceId, round: room.round, total: room.total,
-    history, tally, roundResult,
+    history, tally, roundResult, titleBonus,
     you: { guesses: you.guesses, status: you.status },
     opponent: opponent ? {
       status: roundResult ? opponent.status : opponent.status === 'playing' ? 'playing' : 'finished',
@@ -107,8 +118,8 @@ async function createRoom(db, id, tokenHash, now) {
       ON CONFLICT (id) DO NOTHING
     `).bind(id, piece.id, now + roomLifetime),
     db.prepare(`
-      INSERT INTO challenge_rounds (challenge_id, round_no, piece_id)
-      SELECT id, 1, piece_id FROM challenges WHERE id = ?
+      INSERT INTO challenge_rounds (challenge_id, round_no, piece_id, title_bonus_seat)
+      SELECT id, 1, piece_id, 0 FROM challenges WHERE id = ?
         AND NOT EXISTS (SELECT 1 FROM challenge_players WHERE challenge_id = challenges.id)
     `).bind(id),
     db.prepare(`
@@ -137,8 +148,8 @@ async function advance(db, room, tokenHash, now) {
   if (!completed(room) || room.round >= room.total) return error('This round cannot advance yet.', 409);
   const piece = choosePiece(room.boards);
   await db.prepare(`
-    INSERT INTO challenge_rounds (challenge_id, round_no, piece_id)
-    SELECT id, ?, ? FROM challenges WHERE id = ? AND expires_at > ?
+    INSERT INTO challenge_rounds (challenge_id, round_no, piece_id, title_bonus_seat)
+    SELECT id, ?, ?, 0 FROM challenges WHERE id = ? AND expires_at > ?
     ON CONFLICT (challenge_id, round_no) DO NOTHING
   `).bind(room.round + 1, piece.id, room.id, now).run();
   return roomResponse(await readRoom(db, room.id, now), tokenHash);
@@ -155,6 +166,29 @@ async function saveTurn(db, room, player, guesses, status, now) {
   await db.prepare(update + ' AND ' + valid).bind(JSON.stringify(guesses), status, room.id,
     room.legacy ? player.seat : room.round, JSON.stringify(player.guesses), room.id, now).run();
   return readRoom(db, room.id, now);
+}
+
+async function claimTitle(db, room, player, answer, now) {
+  if (room.bonusSeat === player.seat) return roomResponse(room, player.token_hash);
+  const opponent = room.players.find(p => p.seat !== player.seat);
+  const closed = () => error('The title bonus is closed for this round.', 409);
+  if (room.bonusSeat !== 0 || player.status !== 'won' || opponent?.status !== 'playing') return closed();
+  if (typeof answer !== 'string' || !answer.trim() || answer.length > 200) {
+    return error('Enter a piece title of up to 200 characters.', 400);
+  }
+  if (!matchesPieceTitle(piecesById.get(room.pieceId), answer)) return error('That title didn’t match. Try again while the bonus is open.', 422);
+
+  const host = player.seat === 1;
+  await db.prepare(`
+    UPDATE challenge_rounds SET title_bonus_seat = ?
+    WHERE challenge_id = ? AND round_no = ? AND title_bonus_seat = 0
+      AND host_status = ? AND guest_status = ?
+      AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND expires_at > ?)
+  `).bind(player.seat, room.id, room.round, host ? 'won' : 'playing',
+    host ? 'playing' : 'won', room.id, now).run();
+  const latest = await readRoom(db, room.id, now);
+  if (latest && latest.boards[room.round - 1].bonusSeat !== player.seat) return closed();
+  return roomResponse(latest, player.token_hash);
 }
 
 async function submitGuess(db, room, player, composerId, turn, now) {
@@ -187,7 +221,7 @@ export async function onRequest({ request, env, params }) {
   const isRoom = id && uuid.test(id) && !rest.length;
   const isCreate = id === 'create' && !action && !rest.length && method === 'POST';
   const isRead = isRoom && !action && method === 'GET';
-  const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next'].includes(action);
+  const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next', 'title'].includes(action);
   if (!isCreate && !isRead && !isAction) return error('Unknown challenge route.', 404);
   if (!env.CHALLENGE_DB) return error('Multiplayer is unavailable until its database is connected.', 503);
 
@@ -195,7 +229,7 @@ export async function onRequest({ request, env, params }) {
   if (!token || !uuid.test(token)) return error('A valid player token is required.', 401);
 
   let data;
-  if (isCreate || action === 'guess' || action === 'next' || (action === 'forfeit' && request.body)) {
+  if (isCreate || ['guess', 'next', 'title'].includes(action) || (action === 'forfeit' && request.body)) {
     try {
       data = await request.json();
     } catch {
@@ -221,6 +255,7 @@ export async function onRequest({ request, env, params }) {
       if (action === 'next' && data?.round === room.round - 1) return roomResponse(room, tokenHash);
       return error('The round has changed. Refresh to sync your board.', 409);
     }
+    if (action === 'title') return await claimTitle(db, room, player, data?.title, now);
     if (action === 'next') return await advance(db, room, tokenHash, now);
     if (action === 'guess') return await submitGuess(db, room, player, data?.composerId, data?.turn, now);
     if (player.status !== 'playing') return roomResponse(room, tokenHash);
