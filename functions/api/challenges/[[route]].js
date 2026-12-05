@@ -3,6 +3,7 @@ import '../../../catalog.js';
 const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES } = globalThis.CadenzaCatalog;
 const piecesById = new Map(CURATED_PIECES.map(piece => [piece.id, piece]));
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const matchLength = 5;
 const roomLifetime = 7 * 24 * 60 * 60 * 1000;
 
 function json(data, status = 200) {
@@ -19,22 +20,40 @@ async function hashToken(token) {
 }
 
 async function readRoom(db, id, now) {
-  const { results } = await db.prepare(`
-    SELECT c.piece_id, p.seat, p.token_hash, p.guesses, p.status
-    FROM challenges c JOIN challenge_players p ON p.challenge_id = c.id
-    WHERE c.id = ? AND c.expires_at > ?
-  `).bind(id, now).all();
-  if (!results.length) return null;
-
-  return {
-    id,
-    pieceId: results[0].piece_id,
-    players: results.map(row => ({ ...row, guesses: JSON.parse(row.guesses) }))
-  };
+  const [seats, rounds] = await db.batch([
+    db.prepare(`
+      SELECT c.piece_id, p.seat, p.token_hash, p.guesses, p.status
+      FROM challenges c JOIN challenge_players p ON p.challenge_id = c.id
+      WHERE c.id = ? AND c.expires_at > ?
+    `).bind(id, now),
+    db.prepare('SELECT * FROM challenge_rounds WHERE challenge_id = ? ORDER BY round_no').bind(id)
+  ]);
+  if (!seats.results.length) return null;
+  const players = seats.results;
+  const legacy = rounds.results.length === 0;
+  const boards = legacy ? [{
+    pieceId: players[0].piece_id,
+    players: players.map(p => ({ ...p, guesses: JSON.parse(p.guesses) }))
+  }] : rounds.results.map(row => ({
+    pieceId: row.piece_id,
+    players: players.map(p => {
+      const prefix = p.seat === 1 ? 'host' : 'guest';
+      return { ...p, guesses: JSON.parse(row[prefix + '_guesses']), status: row[prefix + '_status'] };
+    })
+  }));
+  return { id, legacy, boards, round: boards.length, total: legacy ? 1 : matchLength, ...boards.at(-1) };
 }
 
 function score(player) {
   return player.status === 'won' ? player.guesses.length : MAX_GUESSES + 1;
+}
+
+function verdict(mine, theirs) {
+  return mine === theirs ? 'draw' : mine > theirs ? 'win' : 'loss';
+}
+
+function completed(board) {
+  return board.players.length === 2 && board.players.every(p => p.status !== 'playing');
 }
 
 function roomResponse(room, tokenHash) {
@@ -42,27 +61,41 @@ function roomResponse(room, tokenHash) {
   const you = room.players.find(player => player.token_hash === tokenHash);
   if (!you) return error('Join the challenge to take a seat.', 403);
   const opponent = room.players.find(player => player.seat !== you.seat);
-  const complete = Boolean(opponent && you.status !== 'playing' && opponent.status !== 'playing');
-  let result = null;
-  if (complete) {
-    const difference = score(you) - score(opponent);
-    result = difference === 0 ? 'draw' : difference < 0 ? 'win' : 'loss';
-  }
-
+  const history = room.boards.filter(completed).map(board => {
+    const mine = board.players.find(p => p.seat === you.seat);
+    const theirs = board.players.find(p => p.seat !== you.seat);
+    return {
+      composer: COMPOSER_MAP[piecesById.get(board.pieceId).composerId].name,
+      result: verdict(score(theirs), score(mine)),
+      you: mine.status === 'won' ? mine.guesses.length : null,
+      opponent: theirs.status === 'won' ? theirs.guesses.length : null
+    };
+  });
+  const tally = {
+    you: history.filter(r => r.result === 'win').length,
+    opponent: history.filter(r => r.result === 'loss').length
+  };
+  const roundResult = completed(room) ? history.at(-1).result : null;
   return json({
-    id: room.id,
-    pieceId: room.pieceId,
+    id: room.id, pieceId: room.pieceId, round: room.round, total: room.total,
+    history, tally, roundResult,
     you: { guesses: you.guesses, status: you.status },
     opponent: opponent ? {
-      status: complete ? opponent.status : opponent.status === 'playing' ? 'playing' : 'finished',
-      ...(complete ? { guessCount: opponent.guesses.length } : {})
+      status: roundResult ? opponent.status : opponent.status === 'playing' ? 'playing' : 'finished',
+      ...(roundResult ? { guessCount: opponent.guesses.length } : {})
     } : null,
-    result
+    result: history.length === room.total ? verdict(tally.you, tally.opponent) : null
   });
 }
 
+function choosePiece(boards) {
+  const used = new Set(boards.map(board => piecesById.get(board.pieceId)?.composerId));
+  const available = CURATED_PIECES.filter(piece => !used.has(piece.composerId));
+  return available[Math.floor(Math.random() * available.length)];
+}
+
 async function createRoom(db, id, tokenHash, now) {
-  const piece = CURATED_PIECES[Math.floor(Math.random() * CURATED_PIECES.length)];
+  const piece = choosePiece([]);
   await db.batch([
     db.prepare(`
       DELETE FROM challenges WHERE id IN (
@@ -73,6 +106,11 @@ async function createRoom(db, id, tokenHash, now) {
       INSERT INTO challenges (id, piece_id, expires_at) VALUES (?, ?, ?)
       ON CONFLICT (id) DO NOTHING
     `).bind(id, piece.id, now + roomLifetime),
+    db.prepare(`
+      INSERT INTO challenge_rounds (challenge_id, round_no, piece_id)
+      SELECT id, 1, piece_id FROM challenges WHERE id = ?
+        AND NOT EXISTS (SELECT 1 FROM challenge_players WHERE challenge_id = challenges.id)
+    `).bind(id),
     db.prepare(`
       INSERT INTO challenge_players (challenge_id, seat, token_hash) VALUES (?, 1, ?)
       ON CONFLICT DO NOTHING
@@ -95,6 +133,30 @@ async function joinRoom(db, id, tokenHash, now) {
   return roomResponse(room, tokenHash);
 }
 
+async function advance(db, room, tokenHash, now) {
+  if (!completed(room) || room.round >= room.total) return error('This round cannot advance yet.', 409);
+  const piece = choosePiece(room.boards);
+  await db.prepare(`
+    INSERT INTO challenge_rounds (challenge_id, round_no, piece_id)
+    SELECT id, ?, ? FROM challenges WHERE id = ? AND expires_at > ?
+    ON CONFLICT (challenge_id, round_no) DO NOTHING
+  `).bind(room.round + 1, piece.id, room.id, now).run();
+  return roomResponse(await readRoom(db, room.id, now), tokenHash);
+}
+
+async function saveTurn(db, room, player, guesses, status, now) {
+  const valid = 'EXISTS (SELECT 1 FROM challenges WHERE id = ? AND expires_at > ?)';
+  const prefix = player.seat === 1 ? 'host' : 'guest';
+  const update = room.legacy
+    ? `UPDATE challenge_players SET guesses = ?, status = ?
+       WHERE challenge_id = ? AND seat = ? AND guesses = ? AND status = 'playing'`
+    : `UPDATE challenge_rounds SET ${prefix}_guesses = ?, ${prefix}_status = ?
+       WHERE challenge_id = ? AND round_no = ? AND ${prefix}_guesses = ? AND ${prefix}_status = 'playing'`;
+  await db.prepare(update + ' AND ' + valid).bind(JSON.stringify(guesses), status, room.id,
+    room.legacy ? player.seat : room.round, JSON.stringify(player.guesses), room.id, now).run();
+  return readRoom(db, room.id, now);
+}
+
 async function submitGuess(db, room, player, composerId, turn, now) {
   if (typeof composerId !== 'string' || !Object.hasOwn(COMPOSER_MAP, composerId)) {
     return error('Pick a composer from the list.', 400);
@@ -111,15 +173,8 @@ async function submitGuess(db, room, player, composerId, turn, now) {
   const piece = piecesById.get(room.pieceId);
   if (!piece) return error('This recording is no longer in the challenge catalog.', 410);
   const status = composerId === piece.composerId ? 'won' : turn === MAX_GUESSES ? 'lost' : 'playing';
-  await db.prepare(`
-    UPDATE challenge_players SET guesses = ?, status = ?
-    WHERE challenge_id = ? AND seat = ? AND guesses = ? AND status = 'playing'
-      AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND expires_at > ?)
-  `).bind(JSON.stringify([...player.guesses, composerId]), status, room.id, player.seat,
-    JSON.stringify(player.guesses), room.id, now).run();
-
-  const latest = await readRoom(db, room.id, now);
-  const current = latest?.players.find(entry => entry.seat === player.seat);
+  const latest = await saveTurn(db, room, player, [...player.guesses, composerId], status, now);
+  const current = latest?.boards[room.round - 1].players.find(entry => entry.seat === player.seat);
   if (current && current.guesses[turn - 1] !== composerId) {
     return error('Your round has changed. Check the board and try again.', 409);
   }
@@ -132,7 +187,7 @@ export async function onRequest({ request, env, params }) {
   const isRoom = id && uuid.test(id) && !rest.length;
   const isCreate = id === 'create' && !action && !rest.length && method === 'POST';
   const isRead = isRoom && !action && method === 'GET';
-  const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit'].includes(action);
+  const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next'].includes(action);
   if (!isCreate && !isRead && !isAction) return error('Unknown challenge route.', 404);
   if (!env.CHALLENGE_DB) return error('Multiplayer is unavailable until its database is connected.', 503);
 
@@ -140,7 +195,7 @@ export async function onRequest({ request, env, params }) {
   if (!token || !uuid.test(token)) return error('A valid player token is required.', 401);
 
   let data;
-  if (isCreate || action === 'guess') {
+  if (isCreate || action === 'guess' || action === 'next' || (action === 'forfeit' && request.body)) {
     try {
       data = await request.json();
     } catch {
@@ -162,14 +217,18 @@ export async function onRequest({ request, env, params }) {
     if (isRead || !room) return roomResponse(room, tokenHash);
     const player = room.players.find(entry => entry.token_hash === tokenHash);
     if (!player) return roomResponse(room, tokenHash);
+    if (!room.legacy && data?.round !== room.round) {
+      if (action === 'next' && data?.round === room.round - 1) return roomResponse(room, tokenHash);
+      return error('The round has changed. Refresh to sync your board.', 409);
+    }
+    if (action === 'next') return await advance(db, room, tokenHash, now);
     if (action === 'guess') return await submitGuess(db, room, player, data?.composerId, data?.turn, now);
-
-    await db.prepare(`
-      UPDATE challenge_players SET status = 'lost'
-      WHERE challenge_id = ? AND seat = ? AND status = 'playing'
-        AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND expires_at > ?)
-    `).bind(id, player.seat, id, now).run();
-    return roomResponse(await readRoom(db, id, now), tokenHash);
+    if (player.status !== 'playing') return roomResponse(room, tokenHash);
+    const latest = await saveTurn(db, room, player, player.guesses, 'lost', now);
+    if (latest?.round === room.round && latest.players.find(p => p.seat === player.seat).status === 'playing') {
+      return error('Your board has changed. Try again.', 409);
+    }
+    return roomResponse(latest, tokenHash);
   } catch (problem) {
     console.error('Challenge database request failed', problem);
     return error('Multiplayer is temporarily unavailable. Try again shortly.', 503);

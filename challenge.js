@@ -16,6 +16,10 @@
     const share = document.getElementById('challenge-share');
     const invite = document.getElementById('challenge-link');
     const copy = document.getElementById('challenge-copy');
+    const next = document.getElementById('challenge-next');
+    const final = document.getElementById('match-final');
+    const title = document.getElementById('match-title');
+    const again = document.getElementById('match-again');
     const gameScreen = document.querySelectorAll('[data-game-screen]');
     const tokens = new Map();
     const requestedId = new URL(location.href).searchParams.get('challenge');
@@ -72,39 +76,80 @@
     }
 
     function summary() {
-      if (!room) return id && !unavailable ? 'You’ve been invited to identify the same excerpt in six guesses.' : '';
-      if (room.result) {
-        const outcome = { win: 'You win.', loss: 'Your opponent wins.', draw: 'It’s a draw.' }[room.result];
-        const score = (playerStatus, count) => playerStatus === 'won' ? 'solved in ' + count : 'didn’t solve';
-        return outcome + ' You ' + score(room.you.status, room.you.guesses.length) + ' · Opponent ' +
-          score(room.opponent.status, room.opponent.guessCount) + '.';
+      if (!room) return id && !unavailable ? 'Join your friend for a composer challenge.' : '';
+      if (room.result) return '';
+      if (!room.opponent) return 'Send your friend the link. You can play the first excerpt while you wait.';
+      if (room.roundResult) {
+        const last = room.history.at(-1);
+        const outcome = { win: 'You won this round.', loss: 'Your opponent won this round.', draw: 'Round drawn.' };
+        const guesses = n => n === null ? 'unsolved' : n + (n === 1 ? ' guess' : ' guesses');
+        return outcome[last.result] + ' You: ' + guesses(last.you) + ' · Opponent: ' + guesses(last.opponent) + '.';
       }
-      if (!room.opponent) return 'Send the invite link to a friend. You can play while you wait.';
-      if (room.you.status !== 'playing') return 'Your round is recorded. Waiting for your opponent to finish.';
-      if (room.opponent.status === 'finished') return 'Your opponent finished. Solve the excerpt to see the result.';
-      return 'Opponent joined. Fewest guesses wins.';
+      if (room.you.status !== 'playing') return 'Your round is in. Waiting for your opponent to finish.';
+      if (room.opponent.status === 'finished') return 'Your opponent has finished. Your turn.';
+      return 'Fewest guesses wins the round. Most rounds won takes the match.';
+    }
+
+    function renderFinal() {
+      const { result, tally, total } = room;
+      const sweep = total === 5 && tally.opponent === total;
+      const reviews = {
+        win: ['Victory', 'Take a bow.', 'The encore is yours. Your opponent will be in the practice room.'],
+        loss: ['Defeat', sweep ? 'A clean sweep.' : 'No encore.',
+          sweep ? 'Five curtain calls for your opponent. Thank you for turning the pages.'
+            : 'Your opponent took the curtain call. You can start stacking the chairs.'],
+        draw: ['Draw', 'Share the bow.', 'The score is level. Both names stay on the program.']
+      };
+      const [verdict, headline, review] = reviews[result];
+      final.dataset.result = result;
+      document.getElementById('match-verdict').textContent = verdict;
+      title.textContent = headline;
+      document.getElementById('match-review').textContent = review;
+      document.getElementById('match-score').textContent = 'You ' + tally.you + ' : ' + tally.opponent + ' Opponent';
+      const body = document.getElementById('match-history');
+      body.replaceChildren();
+      room.history.forEach((r, i) => {
+        const row = body.insertRow();
+        [String(i + 1) + '. ' + r.composer, r.you ?? 'Unsolved', r.opponent ?? 'Unsolved',
+          { win: 'Won', loss: 'Lost', draw: 'Draw' }[r.result]].forEach(value => { row.insertCell().textContent = value; });
+      });
     }
 
     function render() {
+      const isFinal = Boolean(room?.result);
       heading.hidden = !id;
+      heading.textContent = room && !isFinal
+        ? 'Round ' + room.round + ' of ' + room.total + ' · You ' + room.tally.you + ' : ' + room.tally.opponent + ' Opponent'
+        : 'Friend challenge';
       modes.hidden = modeStatus.hidden = Boolean(id);
-      create.hidden = Boolean(id && !room?.result && !unavailable);
+      create.hidden = Boolean(id && !unavailable);
       create.textContent = id ? 'New challenge' : 'Challenge a friend';
       join.hidden = !id || Boolean(room) || unavailable;
       leave.hidden = !id;
-      create.disabled = join.disabled = leave.disabled = busy;
+      next.hidden = !room?.roundResult || isFinal;
+      next.textContent = next.hidden ? 'Next round' : 'Start round ' + (room.round + 1);
+      again.disabled = next.disabled = create.disabled = join.disabled = leave.disabled = busy;
+      final.hidden = !isFinal;
       share.hidden = !room || Boolean(room.opponent) || unavailable;
       if (!share.hidden) invite.value = urlFor(id).href;
       status.textContent = summary();
-      gameScreen.forEach(section => { section.hidden = Boolean(id && !room && !unavailable); });
+      gameScreen.forEach(section => { section.hidden = isFinal || Boolean(id && !room && !unavailable); });
     }
 
     function accept(nextRoom, animate = false) {
+      const showFinal = nextRoom.result && (!room?.result || room.id !== nextRoom.id);
+      const advanced = room?.id === nextRoom.id && room.round !== nextRoom.round;
       id = nextRoom.id;
       room = nextRoom;
       unavailable = false;
       onRoom(room, animate);
+      if (showFinal) renderFinal();
       render();
+      if (showFinal) title.focus();
+      else if (advanced) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
     }
 
     function closeUnavailableRoom() {
@@ -170,6 +215,11 @@
       accept(nextRoom);
     }));
 
+    again.addEventListener('click', () => create.click());
+    next.addEventListener('click', () => act(async () => {
+      accept(await request(id + '/next', tokenFor(id), 'POST', { round: room.round }));
+    }));
+
     join.addEventListener('click', () => act(async () => {
       requireSecureConnection();
       accept(await request(id + '/join', tokenFor(id, true), 'POST'));
@@ -208,13 +258,13 @@
         if (!room || unavailable || room.you.status !== 'playing') return;
         return act(async () => {
           const turn = room.you.guesses.length + 1;
-          accept(await request(id + '/guess', tokenFor(id), 'POST', { composerId, turn }), true);
+          accept(await request(id + '/guess', tokenFor(id), 'POST', { composerId, turn, round: room.round }), true);
         });
       },
       forfeit() {
         if (!room || unavailable || room.you.status !== 'playing') return;
         return act(async () => {
-          accept(await request(id + '/forfeit', tokenFor(id), 'POST'));
+          accept(await request(id + '/forfeit', tokenFor(id), 'POST', { round: room.round }));
         });
       }
     };

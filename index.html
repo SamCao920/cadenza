@@ -79,6 +79,22 @@
     .custom-scroll::-webkit-scrollbar-thumb {
       background: #CBC3B4;
     }
+    .match-final {
+      --accent: #e3c991;
+      padding: clamp(1.4rem, 5vw, 3rem);
+      background: #203e33;
+      color: #fff8e8;
+      border-top: 5px solid var(--accent);
+    }
+    .match-final[data-result="loss"] { background: #481f22; --accent: #ffb7a0; }
+    .match-final[data-result="draw"] { background: #36352e; --accent: #e1d3ad; }
+    .match-final h2 { margin: .45rem 0; font: normal clamp(2.8rem, 9vw, 5rem)/1 Georgia, serif; }
+    .match-final .verdict { color: var(--accent); font: bold .75rem/1.5 monospace; letter-spacing: .14em; text-transform: uppercase; }
+    .match-final .scoreline { margin: 1.4rem 0 .75rem; font: 1.25rem Georgia, serif; }
+    .match-final table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+    .match-final th, .match-final td { padding: .45rem .25rem; text-align: left; border-top: 1px solid #ffffff40; }
+    .match-final th { color: var(--accent); }
+    .match-final button { margin-top: 1.4rem; padding: .6rem .9rem; background: #fff8e8; color: #22201c; font-weight: 600; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
@@ -120,6 +136,7 @@
       </div>
       <p id="mode-status" role="status" class="mt-1 empty:hidden"></p>
       <p id="challenge-status" role="status" class="mt-1 empty:hidden"></p>
+      <button id="challenge-next" type="button" hidden class="mt-3 rounded-[2px] bg-[#22201C] px-4 py-2 text-white disabled:opacity-50">Next round</button>
       <p id="challenge-error" role="status" class="mt-1 empty:hidden text-[#8C4A47]"></p>
       <div id="challenge-share" hidden class="mt-2">
         <div class="flex items-stretch gap-2">
@@ -127,6 +144,17 @@
           <button id="challenge-copy" type="button" class="shrink-0 rounded-[2px] border border-[#DCD6C9] px-2 py-1 hover:bg-[#EFECE4]">Copy invite</button>
         </div>
       </div>
+    </section>
+    <section id="match-final" class="match-final" aria-labelledby="match-title" hidden>
+      <p class="verdict" id="match-verdict"></p>
+      <h2 id="match-title" tabindex="-1"></h2>
+      <p id="match-review" class="font-serif-display italic"></p>
+      <p id="match-score" class="scoreline"></p>
+      <table aria-label="Final scorecard, guesses per player">
+        <thead><tr><th>Composer</th><th>You</th><th>Opponent</th><th>Result</th></tr></thead>
+        <tbody id="match-history"></tbody>
+      </table>
+      <button id="match-again" type="button">New challenge</button>
     </section>
     <!-- Listening Figure (Ink-on-Paper) -->
     <section data-game-screen aria-label="Audio Excerpt">
@@ -263,6 +291,7 @@
       </div>
       <div class="space-y-3.5 text-xs sm:text-sm text-[#3D3B35] leading-relaxed">
         <p>Listen to the real concert recording excerpt and identify the <strong>composer</strong> within <strong>6 guesses</strong>.</p>
+        <p><strong>Friend challenges.</strong> Play five rounds on one invite. The player who solves in fewer guesses earns a point. Ties earn no points. Once both players finish, either can start the next round. The higher score wins the match.</p>
         <div class="border-l-2 border-[#DCD6C9] pl-3 space-y-2 text-xs">
           <p><strong class="text-[#2E5E4E]">Exact (Green):</strong> Matches the mystery composer on that metric.</p>
           <p><strong class="text-[#B58D54]">Close (Ochre):</strong> Birth Year within <strong>±30 years</strong>; adjacent <strong>Period</strong> (Renaissance → Baroque → Classical → Early Romantic → Late Romantic → 20th Century); or same <strong>Geographic Region</strong>.</p>
@@ -1645,7 +1674,8 @@
 
       const challenges = mountCadenzaChallenges({
         onRoom(room, animate) {
-          const newRound = room.id !== activeChallenge?.id;
+          const newRound = room.id !== activeChallenge?.id || room.round !== activeChallenge?.round;
+          if (room.result) audioEngine.stop();
           if (!newRound && room.you.status === state.status && room.you.guesses.length === state.guesses.length) return;
 
           if (newRound) {
@@ -1653,7 +1683,7 @@
             audioEngine.stop();
             audioEngine.errorMsg = '';
           }
-          activeChallenge = { id: room.id, pieceId: room.pieceId };
+          activeChallenge = { id: room.id, pieceId: room.pieceId, round: room.round };
           applyRecordedRound(room.you);
           renderAll(animate ? state.guesses.length - 1 : -1);
           if (newRound) audioEngine.resolvePieceUrls(getCurrentPiece()).catch(() => {});
