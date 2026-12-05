@@ -202,5 +202,28 @@
     };
   });
 
-  globalThis.CadenzaCatalog = { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES };
+  // Give Baroque at most one of the six periods' share. Keep the relative
+  // frequency of the other periods, including those with very few recordings.
+  function pickPiece(pool, random = Math.random, played) {
+    const baroque = [];
+    const other = [];
+    for (const piece of pool) {
+      (COMPOSER_MAP[piece.composerId].period === 'Baroque' ? baroque : other).push(piece);
+    }
+    const share = Math.min(1 / 6, baroque.length / pool.length);
+    const group = !other.length || random() < share ? baroque : other;
+    let available = group;
+    if (played) {
+      available = group.filter(piece => !played.has(piece.id));
+      if (!available.length) {
+        for (const piece of group) played.delete(piece.id);
+        available = group;
+      }
+    }
+    const piece = available[Math.floor(random() * available.length)];
+    if (played) played.add(piece.id);
+    return piece;
+  }
+
+  globalThis.CadenzaCatalog = { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece };
 })();

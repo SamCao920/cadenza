@@ -349,7 +349,7 @@
     (function () {
       'use strict';
 
-      const { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES } = globalThis.CadenzaCatalog;
+      const { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece } = globalThis.CadenzaCatalog;
       const PIECES = CURATED_PIECES.slice();
       const CURATED_PIECE_MAP = Object.fromEntries(CURATED_PIECES.map(piece => [piece.id, piece]));
       const DIFF_LABEL = 'Conservatoire · Hard';
@@ -530,16 +530,7 @@
             }
 
             if (newEntries.length > 0) {
-              const startIdx = PIECES.length;
               PIECES.push(...newEntries.splice(0, newEntries.length));
-              const addedIndices = [];
-              for (let idx = startIdx; idx < PIECES.length; idx++) addedIndices.push(idx);
-              // Shuffle newly added indices and append to remaining deck after current position
-              for (let k = addedIndices.length - 1; k > 0; k--) {
-                const r = Math.floor(Math.random() * (k + 1));
-                [addedIndices[k], addedIndices[r]] = [addedIndices[r], addedIndices[k]];
-              }
-              state.deck.push(...addedIndices);
               if (typeof onProgress === 'function') onProgress(PIECES.length, false);
             }
           }
@@ -830,20 +821,10 @@
         } catch (_) {}
       }
 
-      function createShuffledDeck(length) {
-        const arr = Array.from({ length }, (_, i) => i);
-        for (let i = arr.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          const tmp = arr[i];
-          arr[i] = arr[j];
-          arr[j] = tmp;
-        }
-        return arr;
-      }
-
+      const playedSolo = new Set();
       const state = {
-        deck: createShuffledDeck(PIECES.length),
-        deckPos: 0,
+        soloPiece: pickPiece(PIECES, Math.random, playedSolo),
+        soloNumber: 1,
         guesses: [], // array of { composer, eval }
         status: 'playing', // 'playing' | 'won' | 'lost'
         hintRevealed: false,
@@ -860,7 +841,7 @@
       function getCurrentPiece() {
         if (activeChallenge) return CURATED_PIECE_MAP[activeChallenge.pieceId];
         if (modeRun) return modes.currentPiece(modeRun);
-        return PIECES[state.deck[state.deckPos % state.deck.length]];
+        return state.soloPiece;
       }
 
       function getTargetComposer() {
@@ -1011,10 +992,8 @@
           elDiffBadge.textContent = 'Setlist excerpt';
           return;
         }
-        const idx = state.deckPos % state.deck.length;
-        const num = String(idx + 1).padStart(2, '0');
-        elPieceCounter.textContent = `${num} / ${state.deck.length}`;
-        elDiffBadge.textContent = `Fig. ${idx + 1}. Conservatoire`;
+        elPieceCounter.textContent = `Question ${state.soloNumber}`;
+        elDiffBadge.textContent = `Fig. ${state.soloNumber}. Conservatoire`;
       }
 
       function renderModeStatus() {
@@ -1138,7 +1117,7 @@
           return [e.nameRes, e.birthRes, e.periodRes, e.natRes].map(x => icon(x.status)).join('');
         });
         const score = state.status === 'won' ? `${state.guesses.length}/${MAX_GUESSES}` : `X/${MAX_GUESSES}`;
-        let mode = `${DIFF_LABEL} (#${(state.deckPos % state.deck.length) + 1}/${state.deck.length})`;
+        let mode = `${DIFF_LABEL} (#${state.soloNumber})`;
         if (activeChallenge) mode = 'Challenge';
         else if (modeRun?.mode === 'daily') mode = `Daily ${modeRun.date}`;
         else if (modeRun?.mode === 'setlist') mode = `Setlist ${modeRun.index + 1}/${modeRun.rounds.length}`;
@@ -1322,10 +1301,11 @@
 
       function advancePiece() {
         if (activeChallenge || modeRun) return;
-        state.deckPos = (state.deckPos + 1) % state.deck.length;
+        state.soloPiece = pickPiece(PIECES, Math.random, playedSolo);
+        state.soloNumber += 1;
         applyRound();
         restartPlayback();
-        showToast(`Loaded Question ${state.deckPos + 1} of ${state.deck.length}`);
+        showToast(`Loaded Question ${state.soloNumber}`);
       }
 
       function advanceSetlist() {
