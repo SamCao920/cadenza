@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES } = globalThis.CadenzaCatalog;
+  const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece } = globalThis.CadenzaCatalog;
   const pieces = new Map(CURATED_PIECES.map(piece => [piece.id, piece]));
   const dayMs = 86400000;
   const setlistLengths = [25, 15, 8];
@@ -37,12 +37,29 @@
     return !round.guesses.includes(target) && (round.status === 'lost' || round.guesses.length < MAX_GUESSES);
   }
 
+  function dailyPieceId(day) {
+    // Preserve published puzzles through the UTC day of the selection change.
+    if (day <= Date.UTC(2026, 11, 5) / dayMs) {
+      const slot = ((day * 37 + 17) % 100 + 100) % 100 + 1;
+      return 'q' + String(slot).padStart(3, '0');
+    }
+    // One Baroque day per six-day block. Vary its position, then walk each
+    // pool without repeats (37 is coprime to both 28 and 72).
+    const offset = day - Date.UTC(2026, 11, 6) / dayMs;
+    const block = Math.floor(offset / 6);
+    const position = offset % 6;
+    const baroquePosition = ((Math.imul(block + 1, 2654435761) >>> 0) >>> 16) % 6;
+    const baroque = position === baroquePosition;
+    const pool = CURATED_PIECES.filter(piece =>
+      (COMPOSER_MAP[piece.composerId].period === 'Baroque') === baroque);
+    const index = baroque ? block : block * 5 + position - Number(position > baroquePosition);
+    return pool[(index * 37 + 17) % pool.length].id;
+  }
+
   function daily(now = Date.now()) {
     const day = Math.floor(now / dayMs);
     const date = new Date(day * dayMs).toISOString().slice(0, 10);
-    // Keep the original 100 positions fixed. The step of 37 visits each exactly once per cycle.
-    const slot = ((day * 37 + 17) % 100 + 100) % 100 + 1;
-    const pieceId = 'q' + String(slot).padStart(3, '0');
+    const pieceId = dailyPieceId(day);
     const key = dayKey(day);
     const saved = read(key);
     const round = validRound(saved) && saved.pieceId === pieceId ? saved : newRound(pieceId);
@@ -61,7 +78,7 @@
 
     let pool = CURATED_PIECES.slice();
     const rounds = setlistLengths.map(() => {
-      const piece = pool[Math.floor(Math.random() * pool.length)];
+      const piece = pickPiece(pool);
       pool = pool.filter(candidate => candidate.composerId !== piece.composerId);
       return newRound(piece.id);
     });
