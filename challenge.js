@@ -19,6 +19,7 @@
     const next = document.getElementById('challenge-next');
     const bonus = document.getElementById('title-bonus-form');
     const answer = document.getElementById('piece-title');
+    const titleFeedback = document.getElementById('title-feedback');
     const submitTitle = document.getElementById('submit-title');
     const final = document.getElementById('match-final');
     const title = document.getElementById('match-title');
@@ -61,7 +62,7 @@
       try {
         response = await fetch(new URL('api/challenges/' + route, location.href), {
           method,
-          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Cadenza-UI': 'title-input' },
           body: data === undefined ? undefined : JSON.stringify(data),
           signal: AbortSignal.timeout(10000)
         });
@@ -199,13 +200,20 @@
       share.hidden = !room || Boolean(room.opponent) || unavailable;
       if (!share.hidden) invite.value = urlFor(id).href;
       status.textContent = summary();
-      gameScreen.forEach(section => { section.hidden = isFinal || Boolean(id && !room && !unavailable); });
+      gameScreen.forEach(section => {
+        section.hidden = isFinal || Boolean(id && !room && !unavailable)
+          || (section.id === 'guess-input-section' && !bonus.hidden);
+      });
     }
 
     function accept(nextRoom, animate = false) {
+      const bonusOpened = nextRoom.titleBonus === 'open' && room?.titleBonus !== 'open';
       const showFinal = nextRoom.result && (!room?.result || room.id !== nextRoom.id);
       const advanced = room?.id === nextRoom.id && room.round !== nextRoom.round;
-      if (nextRoom.id !== room?.id || advanced || nextRoom.titleBonus !== 'open') answer.value = '';
+      if (nextRoom.id !== room?.id || advanced || nextRoom.titleBonus !== 'open') {
+        answer.value = '';
+        titleFeedback.textContent = '';
+      }
       const historyChanged = nextRoom.id !== room?.id || nextRoom.history.length !== room?.history.length;
       if (nextRoom.id !== room?.id) {
         resetReplay();
@@ -222,6 +230,7 @@
       }
       render();
       if (showFinal) title.focus();
+      else if (bonusOpened) answer.focus();
       else if (advanced) {
         heading.tabIndex = -1;
         heading.focus();
@@ -265,7 +274,8 @@
       try {
         await action();
       } catch (problem) {
-        error.textContent = problem.message;
+        if (problem.status === 422 && !bonus.hidden) titleFeedback.textContent = problem.message;
+        else error.textContent = problem.message;
         if (id && (problem.status === 404 || (!room && problem.status === 409))) closeUnavailableRoom();
         if (problem.status === 409 && room) {
           try { accept(await request(id, tokenFor(id))); } catch (_) {}
@@ -294,6 +304,7 @@
     bonus.addEventListener('submit', event => {
       event.preventDefault();
       if (room?.titleBonus !== 'open' || !answer.value.trim()) return;
+      titleFeedback.textContent = '';
       act(async () => {
         accept(await request(id + '/title', tokenFor(id), 'POST', { round: room.round, title: answer.value.trim() }));
       });

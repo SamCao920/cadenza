@@ -216,7 +216,7 @@ async function submitGuess(db, room, player, composerId, turn, now) {
   return roomResponse(latest, player.token_hash);
 }
 
-export async function onRequest({ request, env, params }) {
+async function handleChallenge({ request, env, params }) {
   const [id, action, ...rest] = params.route || [];
   const method = request.method;
   const isRoom = id && uuid.test(id) && !rest.length;
@@ -269,4 +269,17 @@ export async function onRequest({ request, env, params }) {
     console.error('Challenge database request failed', problem);
     return error('Multiplayer is temporarily unavailable. Try again shortly.', 503);
   }
+}
+
+export async function onRequest(context) {
+  const response = await handleChallenge(context);
+  const headers = context.request.headers;
+  if (!response.ok || headers.has('X-Cadenza-UI') || headers.get('Sec-Fetch-Dest') !== 'empty') return response;
+
+  // A tab opened before title entry existed would render the answer as soon as the composer was solved.
+  const room = await response.clone().json();
+  if (room.titleBonus === 'open' || room.titleBonus === 'waiting') {
+    return error('Composer saved. Reload this page to enter the piece title. Your seat and guesses are saved.', 428);
+  }
+  return response;
 }
