@@ -91,10 +91,13 @@
     .match-final h2 { margin: .45rem 0; font: normal clamp(2.8rem, 9vw, 5rem)/1 Georgia, serif; }
     .match-final .verdict { color: var(--accent); font: bold .75rem/1.5 monospace; letter-spacing: .14em; text-transform: uppercase; }
     .match-final .scoreline { margin: 1.4rem 0 .75rem; font: 1.25rem Georgia, serif; }
-    .match-final table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
-    .match-final th, .match-final td { padding: .45rem .25rem; text-align: left; border-top: 1px solid #ffffff40; }
+    .round-table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+    .round-table th, .round-table td { vertical-align: top; padding: .45rem .25rem; text-align: left; border-top: 1px solid #ffffff40; }
+    .round-table .work-title { display: block; font: italic .8rem/1.35 Georgia, serif; margin-top: .15rem; }
+    .round-table .replay { color: var(--accent); text-decoration: underline; text-underline-offset: .18em; margin-top: .35rem; }
+    #completed-rounds td, #completed-rounds th { border-color: #dcd6c9; }
     .match-final th { color: var(--accent); }
-    .match-final button { margin-top: 1.4rem; padding: .6rem .9rem; background: #fff8e8; color: #22201c; font-weight: 600; }
+    .match-actions button { margin-top: 1.4rem; padding: .6rem .9rem; background: #fff8e8; color: #22201c; font-weight: 600; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
@@ -145,6 +148,13 @@
       </form>
       <button id="challenge-next" type="button" hidden class="mt-3 rounded-[2px] bg-[#22201C] px-4 py-2 text-white disabled:opacity-50">Next round</button>
       <p id="challenge-error" role="status" class="mt-1 empty:hidden text-[#8C4A47]"></p>
+      <details id="completed-rounds" hidden class="mt-3">
+        <summary id="completed-label" class="cursor-pointer font-medium">Completed rounds</summary>
+        <table class="round-table" aria-label="Completed rounds, guesses per player">
+          <thead><tr><th>Recording</th><th>You</th><th>Opponent</th><th>Result</th></tr></thead>
+          <tbody id="completed-history"></tbody>
+        </table>
+      </details>
       <div id="challenge-share" hidden class="mt-2">
         <div class="flex items-stretch gap-2">
           <input id="challenge-link" readonly aria-label="Challenge invite link" class="min-w-0 flex-1 rounded-[2px] border border-[#DCD6C9] bg-transparent px-2 py-1 font-mono">
@@ -157,11 +167,15 @@
       <h2 id="match-title" tabindex="-1"></h2>
       <p id="match-review" class="font-serif-display italic"></p>
       <p id="match-score" class="scoreline"></p>
-      <table aria-label="Final scorecard, guesses per player">
-        <thead><tr><th>Composer</th><th>You</th><th>Opponent</th><th>Result</th></tr></thead>
+      <table class="round-table" aria-label="Final scorecard, guesses per player">
+        <thead><tr><th>Recording</th><th>You</th><th>Opponent</th><th>Result</th></tr></thead>
         <tbody id="match-history"></tbody>
       </table>
-      <button id="match-again" type="button">New challenge</button>
+      <p id="replay-status" role="status" class="mt-2 empty:hidden text-sm"></p>
+      <div class="match-actions flex flex-wrap gap-x-3">
+        <button id="match-again" type="button">New challenge</button>
+        <button id="match-copy" type="button">Copy score</button>
+      </div>
     </section>
     <!-- Listening Figure (Ink-on-Paper) -->
     <section data-game-screen aria-label="Audio Excerpt">
@@ -1131,7 +1145,7 @@
 
       function copyToClipboard(text) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(() => showToast('Result grid copied to clipboard!')).catch(() => fallbackCopy(text));
+          navigator.clipboard.writeText(text).then(() => showToast('Result copied.')).catch(() => fallbackCopy(text));
         } else {
           fallbackCopy(text);
         }
@@ -1145,8 +1159,7 @@
         document.body.appendChild(ta);
         ta.select();
         try {
-          document.execCommand('copy');
-          showToast('Result grid copied to clipboard!');
+          showToast(document.execCommand('copy') ? 'Result copied.' : 'Unable to copy automatically.');
         } catch (_) {
           showToast('Unable to copy automatically.');
         }
@@ -1681,6 +1694,7 @@
       });
 
       const challenges = mountCadenzaChallenges({
+        pieces: CURATED_PIECE_MAP, audio: audioEngine, copyScore: copyToClipboard,
         onRoom(room, animate) {
           const newRound = room.id !== activeChallenge?.id || room.round !== activeChallenge?.round;
           if (room.result) audioEngine.stop();

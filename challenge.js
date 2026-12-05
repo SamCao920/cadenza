@@ -4,7 +4,7 @@
   const roomIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const storagePrefix = 'cadenza_challenge_';
 
-  globalThis.mountCadenzaChallenges = function ({ onRoom, onLeave }) {
+  globalThis.mountCadenzaChallenges = function ({ onRoom, onLeave, pieces, audio, copyScore }) {
     const heading = document.getElementById('challenge-heading');
     const modes = document.getElementById('game-modes');
     const modeStatus = document.getElementById('mode-status');
@@ -24,6 +24,9 @@
     const title = document.getElementById('match-title');
     const again = document.getElementById('match-again');
     const gameScreen = document.querySelectorAll('[data-game-screen]');
+    const completed = document.getElementById('completed-rounds');
+    const replayStatus = document.getElementById('replay-status');
+    let replayButton = null;
     const tokens = new Map();
     const requestedId = new URL(location.href).searchParams.get('challenge');
     let id = roomIdPattern.test(requestedId || '') ? requestedId : null;
@@ -97,6 +100,65 @@
       return 'Fewest guesses wins the round. Name the piece before your opponent solves for a bonus point.';
     }
 
+    function resetReplay() {
+      if (replayButton) {
+        audio.stop();
+        replayButton.textContent = 'Play excerpt';
+        replayButton.setAttribute('aria-pressed', 'false');
+        replayButton = null;
+      }
+      replayStatus.textContent = '';
+    }
+
+    function toggleReplay(button, piece) {
+      const wasActive = button === replayButton;
+      resetReplay();
+      if (wasActive) return;
+      replayButton = button;
+      button.textContent = 'Stop';
+      button.setAttribute('aria-pressed', 'true');
+      function update() {
+        if (button !== replayButton) return;
+        if (audio.isLoading) replayStatus.textContent = 'Loading ' + piece.title + '…';
+        else if (audio.isPlaying) replayStatus.textContent = 'Playing ' + piece.title;
+        else {
+          resetReplay();
+          if (audio.errorMsg) replayStatus.textContent = 'Recording unavailable. Try playing the excerpt again.';
+        }
+      }
+      audio.playPiece(piece, update, update);
+    }
+
+    function renderHistory(body, allowReplay) {
+      body.replaceChildren();
+      room.history.forEach((r, i) => {
+        const row = body.insertRow();
+        const recording = row.insertCell();
+        recording.textContent = (i + 1) + '. ' + r.composer;
+        const piece = pieces[r.pieceId];
+        if (piece) {
+          const work = document.createElement('span');
+          work.className = 'work-title';
+          work.textContent = piece.title;
+          recording.appendChild(work);
+          if (allowReplay) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'replay';
+            button.textContent = 'Play excerpt';
+            button.setAttribute('aria-label', 'Replay round ' + (i + 1) + ', ' + piece.title);
+            button.setAttribute('aria-pressed', 'false');
+            button.addEventListener('click', () => toggleReplay(button, piece));
+            recording.appendChild(button);
+          }
+        }
+        for (const side of ['you', 'opponent']) {
+          row.insertCell().textContent = (r[side] ?? 'Unsolved') + (r.bonus === side ? ' (+1 title)' : '');
+        }
+        row.insertCell().textContent = { win: 'Won', loss: 'Lost', draw: 'Draw' }[r.result];
+      });
+    }
+
     function renderFinal() {
       const { result, tally, total } = room;
       const sweep = total === 5 && room.history.every(r => r.result === 'loss');
@@ -113,18 +175,12 @@
       title.textContent = headline;
       document.getElementById('match-review').textContent = review;
       document.getElementById('match-score').textContent = 'You ' + tally.you + ' : ' + tally.opponent + ' Opponent';
-      const body = document.getElementById('match-history');
-      body.replaceChildren();
-      room.history.forEach((r, i) => {
-        const row = body.insertRow();
-        [String(i + 1) + '. ' + r.composer, (r.you ?? 'Unsolved') + (r.bonus === 'you' ? ' (+1 title)' : ''),
-          (r.opponent ?? 'Unsolved') + (r.bonus === 'opponent' ? ' (+1 title)' : ''),
-          { win: 'Won', loss: 'Lost', draw: 'Draw' }[r.result]].forEach(value => { row.insertCell().textContent = value; });
-      });
+      renderHistory(document.getElementById('match-history'), true);
     }
 
     function render() {
       const isFinal = Boolean(room?.result);
+      completed.hidden = isFinal || !room?.history.length;
       heading.hidden = !id;
       heading.textContent = room && !isFinal
         ? 'Round ' + room.round + ' of ' + room.total + ' · You ' + room.tally.you + ' : ' + room.tally.opponent + ' Opponent'
@@ -150,11 +206,20 @@
       const showFinal = nextRoom.result && (!room?.result || room.id !== nextRoom.id);
       const advanced = room?.id === nextRoom.id && room.round !== nextRoom.round;
       if (nextRoom.id !== room?.id || advanced || nextRoom.titleBonus !== 'open') answer.value = '';
+      const historyChanged = nextRoom.id !== room?.id || nextRoom.history.length !== room?.history.length;
+      if (nextRoom.id !== room?.id) {
+        resetReplay();
+        completed.open = false;
+      }
       id = nextRoom.id;
       room = nextRoom;
       unavailable = false;
       onRoom(room, animate);
       if (showFinal) renderFinal();
+      else if (historyChanged && !room.result) {
+        document.getElementById('completed-label').textContent = 'Completed rounds (' + room.history.length + ')';
+        renderHistory(document.getElementById('completed-history'), false);
+      }
       render();
       if (showFinal) title.focus();
       else if (advanced) {
@@ -234,6 +299,18 @@
       });
     });
 
+    document.getElementById('match-copy').addEventListener('click', () => {
+      if (!room?.result) return;
+      const outcomes = { win: 'W', loss: 'L', draw: 'D' };
+      const result = { win: 'Victory', loss: 'Defeat', draw: 'Draw' }[room.result];
+      const bonuses = side => room.history.filter(r => r.bonus === side).length;
+      copyScore([
+        'Cadenza · ' + result + ' · ' + room.tally.you + '–' + room.tally.opponent,
+        'Rounds: ' + room.history.map(r => outcomes[r.result]).join(' '),
+        'Title bonuses: ' + bonuses('you') + '–' + bonuses('opponent')
+      ].join('\n'));
+    });
+
     again.addEventListener('click', () => create.click());
     next.addEventListener('click', () => act(async () => {
       accept(await request(id + '/next', tokenFor(id), 'POST', { round: room.round }));
@@ -245,6 +322,7 @@
     }));
 
     leave.addEventListener('click', () => {
+      resetReplay();
       revision += 1;
       id = null;
       room = null;
