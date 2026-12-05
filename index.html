@@ -109,12 +109,12 @@
           Cadenza
         </h1>
         <p id="archive-subtitle" class="text-xs text-[#78756E] mt-1.5 font-serif-display italic">
-          500 deep-cut classical recordings · identify the composer in six guesses
+          Up to 508 deep-cut classical recordings · identify the composer in six guesses
         </p>
       </div>
 
       <nav class="flex items-center gap-4 text-xs text-[#57534E] shrink-0">
-        <span id="piece-counter" class="font-mono text-[11px] text-[#78756E] tabular-nums">01 / 500</span>
+        <span id="piece-counter" class="font-mono text-[11px] text-[#78756E] tabular-nums">Question 1</span>
         <button id="btn-stats" type="button" class="hover:text-[#8C4A47] underline-offset-4 hover:underline transition">Stats</button>
         <button id="btn-help" type="button" class="hover:text-[#8C4A47] underline-offset-4 hover:underline transition">Guide</button>
       </nav>
@@ -322,7 +322,7 @@
           <p><strong>Arrows (↑ / ↓):</strong> On Birth Year and Period, <strong>↑</strong> means later and <strong>↓</strong> means earlier.</p>
         </div>
         <p class="text-xs text-[#78756E] font-serif-display italic">
-          Conservatoire Repertoire (500 pieces): starts with 100 curated recordings and loads 400 additional recordings live from Wikimedia Commons across 55 composers.
+          Conservatoire Repertoire starts with 108 curated recordings. Solo can load up to 400 more from Wikimedia Commons.
         </p>
       </div>
     </div>
@@ -353,7 +353,7 @@
       const PIECES = CURATED_PIECES.slice();
       const CURATED_PIECE_MAP = Object.fromEntries(CURATED_PIECES.map(piece => [piece.id, piece]));
       const DIFF_LABEL = 'Conservatoire · Hard';
-      const TARGET_PIECES = 500;
+      const TARGET_PIECES = CURATED_PIECES.length + 400;
 
       // Exact, verified Wikimedia Commons audio categories per composer (48 categories, 2,600+ real recordings)
       const COMPOSER_CATEGORIES = [
@@ -1182,7 +1182,7 @@
               <h3 class="font-serif-display text-2xl text-[#22201C]">${target.name}</h3>
               ${activeChallenge?.hideTitle ? '' : `<p class="text-sm font-serif-display italic text-[#3D3B35]">${piece.title} <span class="not-italic text-xs text-[#78756E] font-sans">${piece.year === 'Archive' ? `(${piece.instrumentation})` : `(${piece.year}, ${piece.key})`}</span></p>
               <p class="text-xs sm:text-sm text-[#57534E] leading-relaxed max-w-xl">${piece.note}</p>
-              <p class="text-[11px] font-mono text-[#78756E] pt-0.5">Source: ${piece.performer} · Wikimedia Commons</p>`}
+              <p class="text-[11px] font-mono text-[#78756E] pt-0.5">Source: ${piece.performer} · <a class="underline" target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/${encodeURIComponent(piece.commonsFile)}">Wikimedia Commons credits and license</a></p>`}
             </div>
             <div class="flex sm:flex-col gap-2 shrink-0 pt-1">
               ${!activeChallenge && modeRun?.mode !== 'daily' ? `<button id="btn-next-piece" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-[2px] bg-[#22201C] hover:bg-[#3D3B35] text-[#F9F7F2] text-xs font-medium tracking-wide transition">
@@ -1710,13 +1710,13 @@
         if (rafId) cancelAnimationFrame(rafId);
         drawVisualizer();
         const elSub = document.getElementById('archive-subtitle');
-        if (elSub) elSub.textContent = `Loading 500-piece archive (${PIECES.length} ready)...`;
+        if (elSub) elSub.textContent = `Loading ${TARGET_PIECES}-piece archive (${PIECES.length} ready)...`;
         archiveLoader.expandToTarget((count, finished) => {
           renderDifficultyBar();
           if (elSub) {
             elSub.textContent = finished
               ? `${count} Deep-Cut Classical Excerpts`
-              : `Loading 500-piece archive (${count} / ${TARGET_PIECES})...`;
+              : `Loading ${TARGET_PIECES}-piece archive (${count} / ${TARGET_PIECES})...`;
           }
         });
       };

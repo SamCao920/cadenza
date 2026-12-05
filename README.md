@@ -3,7 +3,7 @@
 A Wordle-style classical music listening and composer deduction game. Solo, Daily, and Setlist run in the browser. Friend challenges use Cloudflare Pages Functions.
 
 ## Features
-- **500 Deep-Cut Classical Excerpts (Conservatoire / Hard Edition):** Starts immediately with 100 curated recordings and dynamically loads 400 additional verified public-domain and Creative Commons recordings from 48 Wikimedia Commons composer categories across 55 composers (Renaissance through 20th Century).
+- **Conservatoire repertoire:** All modes draw from 108 curated recordings. Solo can load up to 400 more from Wikimedia Commons.
 - **Wordle-Style Multi-Metric Deduction:** Up to 6 guesses per piece with color-coded and directional (`↑` / `↓`) feedback across **Composer**, **Birth Year** (±30 years close), **Period** (adjacent era close), and **Nationality** (same geographic region close).
 - **Real Concert Recordings & Live Visualizer:** Streams MP3/OGG concert recordings directly via the Wikimedia Commons API with a live Web Audio API spectrum visualizer, playback controls, volume/mute, optional hints, and shareable emoji result grids.
 - **Persistent Stats:** Tracks games played, win rate, streaks, and guess distribution in `localStorage`.
