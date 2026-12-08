@@ -1,3 +1,4 @@
+import { currentAccount } from '../../../lib/account-session.js';
 import '../../../catalog.js';
 import { matchesPieceTitle } from '../../../lib/piece-titles.js';
 
@@ -106,7 +107,7 @@ function choosePiece(boards) {
   return pickPiece(available);
 }
 
-async function createRoom(db, id, tokenHash, now) {
+async function createRoom(db, id, tokenHash, now, account) {
   const piece = choosePiece([]);
   await db.batch([
     db.prepare(`
@@ -124,19 +125,19 @@ async function createRoom(db, id, tokenHash, now) {
         AND NOT EXISTS (SELECT 1 FROM challenge_players WHERE challenge_id = challenges.id)
     `).bind(id),
     db.prepare(`
-      INSERT INTO challenge_players (challenge_id, seat, token_hash) VALUES (?, 1, ?)
+      INSERT INTO challenge_players (challenge_id, seat, token_hash, account_id) VALUES (?, 1, ?, ?)
       ON CONFLICT DO NOTHING
-    `).bind(id, tokenHash)
+    `).bind(id, tokenHash, account?.id ?? null)
   ]);
   return roomResponse(await readRoom(db, id, now), tokenHash);
 }
 
-async function joinRoom(db, id, tokenHash, now) {
+async function joinRoom(db, id, tokenHash, now, account) {
   await db.prepare(`
-    INSERT INTO challenge_players (challenge_id, seat, token_hash)
-    SELECT id, 2, ? FROM challenges WHERE id = ? AND expires_at > ?
+    INSERT INTO challenge_players (challenge_id, seat, token_hash, account_id)
+    SELECT id, 2, ?, ? FROM challenges WHERE id = ? AND expires_at > ?
     ON CONFLICT DO NOTHING
-  `).bind(tokenHash, id, now).run();
+  `).bind(tokenHash, account?.id ?? null, id, now).run();
 
   const room = await readRoom(db, id, now);
   if (room && !room.players.some(player => player.token_hash === tokenHash)) {
@@ -268,10 +269,10 @@ async function handleChallenge({ request, env, params }) {
     const tokenHash = await hashToken(token);
     if (isCreate) {
       if (typeof data?.id !== 'string' || !uuid.test(data.id)) return error('Invalid challenge ID.', 400);
-      return await createRoom(db, data.id, tokenHash, now);
+      return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db));
     }
     if (isChat) return await chat(db, id, tokenHash, now, method, data);
-    if (action === 'join') return await joinRoom(db, id, tokenHash, now);
+    if (action === 'join') return await joinRoom(db, id, tokenHash, now, await currentAccount(request, db));
 
     const room = await readRoom(db, id, now);
     if (isRead || !room) return roomResponse(room, tokenHash);
@@ -299,10 +300,27 @@ async function handleChallenge({ request, env, params }) {
 export async function onRequest(context) {
   const response = await handleChallenge(context);
   const headers = context.request.headers;
-  if (!response.ok || headers.has('X-Cadenza-UI') || headers.get('Sec-Fetch-Dest') !== 'empty') return response;
-
-  // A tab opened before title entry existed would render the answer as soon as the composer was solved.
+  if (!response.ok) return response;
   const room = await response.clone().json();
+  if (room.result && room.total === matchLength) {
+    const token = headers.get('Authorization').slice(7);
+    // The server's final verdict already includes round wins and title bonuses.
+    // A repeat read or retried final turn records the match only once.
+    const db = context.env.CHALLENGE_DB;
+    await db.prepare(`
+      INSERT INTO ranked_matches(room,host,guest,winner)
+      SELECT h.challenge_id,h.account_id,g.account_id,
+        CASE WHEN ?='draw' THEN NULL
+             WHEN (h.token_hash=?)=(?='win') THEN h.account_id ELSE g.account_id END
+      FROM challenge_players h JOIN challenge_players g ON g.challenge_id=h.challenge_id
+      WHERE h.challenge_id=? AND h.seat=1 AND g.seat=2
+        AND h.account_id IS NOT NULL AND g.account_id IS NOT NULL
+      ON CONFLICT(room) DO NOTHING
+    `).bind(room.result,await hashToken(token),room.result,room.id).run();
+  }
+  if (headers.has('X-Cadenza-UI') || headers.get('Sec-Fetch-Dest') !== 'empty') return response;
+
+  // Older clients would reveal the title before the bonus was settled.
   if (room.titleBonus === 'open' || room.titleBonus === 'waiting') {
     return error('Composer saved. Reload this page to enter the piece title. Your seat and guesses are saved.', 428);
   }
