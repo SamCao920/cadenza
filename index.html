@@ -141,6 +141,15 @@
       <p id="challenge-status" role="status" class="mt-1 empty:hidden"></p>
       <button id="challenge-next" type="button" hidden class="mt-3 rounded-[2px] bg-[#22201C] px-4 py-2 text-white disabled:opacity-50">Next round</button>
       <p id="challenge-error" role="status" class="mt-1 empty:hidden text-[#8C4A47]"></p>
+      <details id="challenge-chat" hidden class="mt-3">
+        <summary class="cursor-pointer font-medium">Match chat</summary>
+        <div id="chat-log" role="log" aria-label="Latest chat messages" class="mt-2 max-h-40 overflow-y-auto space-y-1 break-words"></div>
+        <form id="chat-form" class="mt-2 flex gap-2">
+          <input id="chat-input" maxlength="500" required autocomplete="off" aria-label="Message to your opponent" placeholder="Message your opponent" class="min-w-0 flex-1 border border-[#DCD6C9] bg-transparent px-2 py-1">
+          <button id="chat-send" type="submit" class="border border-[#DCD6C9] px-3 py-1 disabled:opacity-50">Send</button>
+        </form>
+        <p id="chat-status" role="status" class="mt-1 empty:hidden"></p>
+      </details>
       <details id="completed-rounds" hidden class="mt-3">
         <summary id="completed-label" class="cursor-pointer font-medium">Completed rounds</summary>
         <table class="round-table" aria-label="Completed rounds, guesses per player">

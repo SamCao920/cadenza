@@ -9,6 +9,7 @@ A Wordle-style classical music listening and composer deduction game. Solo, Dail
 - **Persistent Stats:** Tracks games played, win rate, streaks, and guess distribution in `localStorage`.
 - **Daily:** Everyone gets the same excerpt, which changes at 00:00 UTC. Finish it in six guesses, keep a daily solve streak, and copy your result without revealing the composer.
 - **Setlist:** Identify three different composers in 25-, 15-, and 8-second excerpts. Solve on the first guess for six points, with one fewer point per extra guess. Giving up or running out of guesses scores zero. The browser saves your unfinished set and your best score out of 18.
+- **Match chat:** Open Match chat in a friend challenge to message your opponent across rounds and on the final scorecard. The panel refreshes every four seconds and shows the latest 50 messages until the invite expires.
 - **Friend Challenges:** Create a private invite link for one friend. Each player opens the link on their own device and controls playback, replay, and volume independently. Play five rounds on the same link, each with a different composer and six guesses per player. A solve beats a miss, and the faster solve by guess count wins the round. Tied rounds award no point. Once both players finish, either can start the next round for both. After both players have joined, solving the composer unlocks a title guess while the opponent is still playing. Naming the piece earns one extra match point. Wrong titles can be retried until the opponent finishes. The highest point total wins. Equal totals draw. Open Completed rounds during a match to see past recordings, guesses, and title bonuses. The final scorecard lets either player replay excerpts and copy a spoiler-free result. Older one-round invites finish under their original rules. Links expire after seven days. Reopen the link in the same browser to resume your seat. Challenge scores do not affect solo stats.
 
 ## Running Locally
@@ -36,6 +37,7 @@ For friend challenges, create a D1 database called `cadenza` in Cloudflare and a
 npx wrangler d1 execute cadenza --remote --file db/migrations/0001_challenges.sql
 npx wrangler d1 execute cadenza --remote --file db/migrations/0002_challenge_rounds.sql
 npx wrangler d1 execute cadenza --remote --file db/migrations/0003_title_bonus.sql
+npx wrangler d1 execute cadenza --remote --file db/migrations/0004_challenge_chat.sql
 ```
 
 In the Pages project, open **Settings → Bindings** and bind the database as `CHALLENGE_DB` for Production. For a branch preview, apply the same schema to a separate D1 database and bind it as `CHALLENGE_DB` in Preview. Redeploy for the binding to take effect. [Cloudflare Pages D1 bindings](https://developers.cloudflare.com/pages/functions/bindings/#d1-databases)

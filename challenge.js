@@ -82,6 +82,72 @@
       return result;
     }
 
+    const chatPanel = document.getElementById('challenge-chat');
+    const chatLog = document.getElementById('chat-log');
+    const chatInput = document.getElementById('chat-input');
+    const chatSend = document.getElementById('chat-send');
+    const chatStatus = document.getElementById('chat-status');
+    let chatSession = null;
+
+    function renderChat() {
+      const roomId = room?.id;
+      chatPanel.hidden = !roomId;
+      if (roomId === chatSession?.id) return;
+      chatSession = roomId ? { id: roomId, last: 0 } : null;
+      chatPanel.open = false;
+      chatLog.replaceChildren();
+      chatInput.value = chatStatus.textContent = '';
+      chatSend.disabled = false;
+    }
+
+    async function updateChat(send = false) {
+      const session = chatSession;
+      if (!session || !chatPanel.open || document.hidden) return;
+      const body = chatInput.value.trim();
+      if (send ? (!body || session.sending) : session.reading) return;
+      const flag = send ? 'sending' : 'reading';
+      session[flag] = true;
+      if (send) {
+        chatSend.disabled = true;
+        if (session.pending?.body !== body) session.pending = { body, clientId: crypto.randomUUID() };
+      }
+      try {
+        const { messages } = await request(session.id + '/chat', tokenFor(session.id),
+          send ? 'POST' : 'GET', send ? session.pending : undefined);
+        if (session !== chatSession) return;
+        if (send) {
+          if (chatInput.value.trim() === body) chatInput.value = '';
+          session.pending = null;
+        }
+        const atBottom = chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop < 8;
+        for (const message of messages) {
+          if (message.id <= session.last) continue;
+          const row = document.createElement('p');
+          const label = document.createElement('strong');
+          label.textContent = message.mine ? 'You: ' : 'Opponent: ';
+          row.append(label, message.body);
+          chatLog.append(row);
+          session.last = message.id;
+          if (chatLog.childElementCount > 50) chatLog.firstElementChild.remove();
+        }
+        if (atBottom || send) chatLog.scrollTop = chatLog.scrollHeight;
+        if (send || !session.pending) chatStatus.textContent = session.last ? '' : 'No messages yet.';
+      } catch (problem) {
+        if (session === chatSession) chatStatus.textContent = send ? 'Message not confirmed. Press Send to retry.' : problem.message;
+      } finally {
+        session[flag] = false;
+        if (send && session === chatSession) chatSend.disabled = false;
+      }
+    }
+
+    chatPanel.addEventListener('toggle', () => updateChat());
+    document.getElementById('chat-form').addEventListener('submit', event => {
+      event.preventDefault();
+      updateChat(true);
+    });
+    window.setInterval(() => updateChat(), 4000);
+    document.addEventListener('visibilitychange', () => updateChat());
+
     function summary() {
       if (!room) return id && !unavailable ? 'Join to hear the same excerpt on your own device.' : '';
       if (room.result) return '';
@@ -180,6 +246,7 @@
     }
 
     function render() {
+      renderChat();
       const isFinal = Boolean(room?.result);
       completed.hidden = isFinal || !room?.history.length;
       heading.hidden = !id;
