@@ -149,12 +149,12 @@
     document.addEventListener('visibilitychange', () => updateChat());
 
     function summary() {
-      if (!room) return id && !unavailable ? 'Join your friend for a composer challenge.' : '';
+      if (!room) return id && !unavailable ? 'Join to hear the same excerpt on your own device.' : '';
       if (room.result) return '';
       if (room.titleBonus === 'waiting') return 'Composer solved. Share your invite to open the title bonus when your opponent joins.';
       if (room.titleBonus === 'open') return 'Composer solved. Name the piece before your opponent solves the composer.';
       if (room.titleBonus === 'earned' && !room.roundResult) return 'Correct title. You earned a bonus point.';
-      if (!room.opponent) return 'Send your friend the link. You can play the first excerpt while you wait.';
+      if (!room.opponent) return 'Send your friend the link. Each of you can play and replay the excerpt on your own device.';
       if (room.roundResult) {
         const last = room.history.at(-1);
         const outcome = { win: 'You won this round.', loss: 'Your opponent won this round.', draw: 'Round drawn.' };

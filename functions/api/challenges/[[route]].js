@@ -1,7 +1,7 @@
 import '../../../catalog.js';
 import { matchesPieceTitle } from '../../../lib/piece-titles.js';
 
-const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES } = globalThis.CadenzaCatalog;
+const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece } = globalThis.CadenzaCatalog;
 const piecesById = new Map(CURATED_PIECES.map(piece => [piece.id, piece]));
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const matchLength = 5;
@@ -103,7 +103,7 @@ function roomResponse(room, tokenHash) {
 function choosePiece(boards) {
   const used = new Set(boards.map(board => piecesById.get(board.pieceId)?.composerId));
   const available = CURATED_PIECES.filter(piece => !used.has(piece.composerId));
-  return available[Math.floor(Math.random() * available.length)];
+  return pickPiece(available);
 }
 
 async function createRoom(db, id, tokenHash, now) {

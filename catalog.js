@@ -3,6 +3,8 @@
 
   const MAX_GUESSES = 6;
   const COMPOSERS = [
+    { id: 'tallis', name: 'Thomas Tallis', birth: 1505, death: 1585, period: 'Renaissance', periodIdx: 0, nationality: 'English', region: 'British Isles' },
+    { id: 'palestrina', name: 'Giovanni Pierluigi da Palestrina', birth: 1525, death: 1594, period: 'Renaissance', periodIdx: 0, nationality: 'Italian', region: 'Southern Europe' },
     { id: 'byrd', name: 'William Byrd', birth: 1540, death: 1623, period: 'Renaissance', periodIdx: 0, nationality: 'English', region: 'British Isles' },
     { id: 'monteverdi', name: 'Claudio Monteverdi', birth: 1567, death: 1643, period: 'Renaissance', periodIdx: 0, nationality: 'Italian', region: 'Southern Europe' },
     { id: 'buxtehude', name: 'Dieterich Buxtehude', birth: 1637, death: 1707, period: 'Baroque', periodIdx: 1, nationality: 'German-Danish', region: 'Central Europe' },
@@ -54,8 +56,11 @@
     { id: 'granados', name: 'Enrique Granados', birth: 1867, death: 1916, period: 'Late Romantic', periodIdx: 4, nationality: 'Spanish', region: 'Southern Europe' },
     { id: 'scriabin', name: 'Alexander Scriabin', birth: 1872, death: 1915, period: 'Late Romantic', periodIdx: 4, nationality: 'Russian', region: 'Eastern Europe' },
     { id: 'rachmaninoff', name: 'Sergei Rachmaninoff', birth: 1873, death: 1943, period: 'Late Romantic', periodIdx: 4, nationality: 'Russian', region: 'Eastern Europe' },
+    { id: 'holst', name: 'Gustav Holst', birth: 1874, death: 1934, period: '20th Century', periodIdx: 5, nationality: 'English', region: 'British Isles' },
     { id: 'ravel', name: 'Maurice Ravel', birth: 1875, death: 1937, period: '20th Century', periodIdx: 5, nationality: 'French', region: 'Western Europe' },
+    { id: 'pizzetti', name: 'Ildebrando Pizzetti', birth: 1880, death: 1968, period: '20th Century', periodIdx: 5, nationality: 'Italian', region: 'Southern Europe' },
     { id: 'enescu', name: 'George Enescu', birth: 1881, death: 1955, period: '20th Century', periodIdx: 5, nationality: 'Romanian', region: 'Eastern Europe' },
+    { id: 'bartok', name: 'Béla Bartók', birth: 1881, death: 1945, period: '20th Century', periodIdx: 5, nationality: 'Hungarian', region: 'Central Europe' },
     { id: 'prokofiev', name: 'Sergei Prokofiev', birth: 1891, death: 1953, period: '20th Century', periodIdx: 5, nationality: 'Russian', region: 'Eastern Europe' },
     { id: 'honegger', name: 'Arthur Honegger', birth: 1892, death: 1955, period: '20th Century', periodIdx: 5, nationality: 'Swiss-French', region: 'Western Europe' }
   ];
@@ -63,7 +68,7 @@
   const COMPOSER_MAP = Object.fromEntries(COMPOSERS.map(c => [c.id, c]));
 
   // =========================================================================
-  // 2. CONSERVATOIRE (HARD) REPERTOIRE — 100 VERIFIED WIKIMEDIA COMMONS RECORDINGS
+  // 2. CONSERVATOIRE (HARD) REPERTOIRE — CURATED WIKIMEDIA COMMONS RECORDINGS
   // =========================================================================
   const RAW_PIECES = [
     // [id, composerId, title, year, key, instrumentation, performer, note, commonsFile]
@@ -166,12 +171,20 @@
     ['q097', 'mahler', 'Symphony No. 2 "Resurrection" (IV. Urlicht)', '1894', 'D-flat major', 'Alto & Orchestra', 'Wikimedia Commons Recording', 'A hushed, hymn-like Wunderhorn song breaking the symphony’s silence with brass chorales.', 'File:Mahler Symphony 2 Movement 4 Urlicht.ogg'],
     ['q098', 'rstrauss', 'Burleske in D minor for Piano and Orchestra, TrV 145', '1886', 'D minor', 'Piano & Orchestra', 'Neal O’Doan, piano', 'Written at age 21, opening with a cheeky solo timpani motif that drives a witty concerto-scherzo.', "File:Richard Strauss - Neal O'Doan - Burleske.ogg"],
     ['q099', 'glazunov', 'Chant du ménestrel (Minstrel’s Song), Op. 71', '1900', 'F-sharp minor', 'Cello & Orchestra', 'Musopen Recording', 'A lush, nostalgic late-Romantic Russian miniature for cello and strings.', 'File:Alexander Glazunov - chant du menestrel, op. 71.ogg'],
-    ['q100', 'granados', 'Danzas españolas, Op. 37 No. 12: Arabesca', '1890', 'A minor', 'Solo Piano', 'Wikimedia Commons Pianist', 'The closing Spanish Dance, blending Moorish ornamentation with Chopin-like pianistic poetry.', 'File:Enrique Granados - danza espanola, op. 37, h. 142 - xii. arabesca.ogg']
+    ['q100', 'granados', 'Danzas españolas, Op. 37 No. 12: Arabesca', '1890', 'A minor', 'Solo Piano', 'Wikimedia Commons Pianist', 'The closing Spanish Dance, blending Moorish ornamentation with Chopin-like pianistic poetry.', 'File:Enrique Granados - danza espanola, op. 37, h. 142 - xii. arabesca.ogg'],
+    ["q101", "tallis", "If ye love me", "16th century", "Anthem", "Unaccompanied Choir", "Coro Santa Pazienza", "The four voices begin together before they start to echo one another.", "File:Tallis - If ye love me.ogg"],
+    ["q102", "byrd", "Civitas sancti tui", "1589", "Motet", "Unaccompanied Choir", "The Tudor Consort", "The text mourns the loss of Jerusalem. Listen for the voices lingering over the word “Jerusalem.”", "File:The Tudor Consort - 02 - William Byrd - Civitas Sancti Tui.ogg"],
+    ["q103", "palestrina", "Sicut lilium inter spinas", "16th century", "Motet", "Unaccompanied Choir", "The Tudor Consort", "The Latin text compares a beloved to a lily among thorns.", "File:The Tudor Consort - 01 - Palestrina - Sicut lilium inter spinas.ogg"],
+    ["q104", "tallis", "Lamentations of Jeremiah (Part I)", "16th century", "Lamentation", "Unaccompanied Choir", "The Tudor Consort", "The choir sings the Hebrew letter names as well as the Latin verses they introduce.", "File:The Tudor Consort - 07 - Thomas Tallis - Lamentations I.ogg"],
+    ["q105", "bartok", "Romanian Folk Dances (Nos. 2, 5 and 6)", "1917 arrangement", "Dance Suite", "String Orchestra", "Advent Chamber Orchestra", "This performance opens with the sash dance, the second dance in the suite.", "File:Bartok - Romanian Folk Dances.ogg"],
+    ["q106", "holst", "Jupiter, the Bringer of Jollity (The Planets)", "1914–16", "Orchestral Suite", "Concert Band", "US Air Force Heritage of America Band", "This band transcription gives the opening string figures to the winds.", "File:Holst The Planets Jupiter.ogg"],
+    ["q107", "pizzetti", "Messa di Requiem (Requiem aeternum)", "1922", "Requiem", "Unaccompanied Choir", "The Tudor Consort", "The opening prayer for eternal rest is scored for voices alone.", "File:The Tudor Consort - 07 - Pizzetti - Requiem aeternum - Messa di Requiem.ogg"],
+    ["q108", "holst", "First Suite in E-flat (III. March)", "1909", "E-flat major", "Military Band", "United States Marine Band", "The finale sets a brass march against a more flowing tune, then brings the two together.", "File:Holst First Suite March.ogg"]
   ];
 
   // Note: Additional composers (Scriabin, Rachmaninoff, Ravel, Enescu, Prokofiev, Honegger, Debussy, Satie)
   // are in COMPOSERS roster for realistic deduction; let's also swap 8 duplicate-composer slots above
-  // so those 20th-century / late-Romantic masters are directly represented in the 100 questions!
+  // so those 20th-century / late-Romantic masters are directly represented in the curated questions!
   const EXTRA_SWAPS = {
     q004: ['q004', 'scriabin', 'Étude in C-sharp minor, Op. 2 No. 1', '1887', 'C-sharp minor', 'Solo Piano', 'Wikimedia Commons Pianist', 'Written at age 15, overflowing with brooding Russian Romantic harmonic yearning.', 'File:Skriabin Etude cis-Moll op.2 No.1.ogg'],
     q005: ['q005', 'scriabin', 'Prelude in C-sharp minor, Op. 11 No. 10', '1894', 'C-sharp minor', 'Solo Piano', 'Wikimedia Commons Pianist', 'An intense, tightly wound miniature from Scriabin’s 24-key Chopin-inspired prelude cycle.', 'File:Skrjabin Prélude Opus 11 Nr 10 cis-Moll Andante.ogg'],
@@ -202,5 +215,28 @@
     };
   });
 
-  globalThis.CadenzaCatalog = { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES };
+  // Give Baroque at most one of the six periods' share. Keep the relative
+  // frequency of the other periods, including those with very few recordings.
+  function pickPiece(pool, random = Math.random, played) {
+    const baroque = [];
+    const other = [];
+    for (const piece of pool) {
+      (COMPOSER_MAP[piece.composerId].period === 'Baroque' ? baroque : other).push(piece);
+    }
+    const share = Math.min(1 / 6, baroque.length / pool.length);
+    const group = !other.length || random() < share ? baroque : other;
+    let available = group;
+    if (played) {
+      available = group.filter(piece => !played.has(piece.id));
+      if (!available.length) {
+        for (const piece of group) played.delete(piece.id);
+        available = group;
+      }
+    }
+    const piece = available[Math.floor(random() * available.length)];
+    if (played) played.add(piece.id);
+    return piece;
+  }
+
+  globalThis.CadenzaCatalog = { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece };
 })();
