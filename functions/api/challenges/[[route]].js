@@ -216,21 +216,45 @@ async function submitGuess(db, room, player, composerId, turn, now) {
   return roomResponse(latest, player.token_hash);
 }
 
+async function chat(db, id, tokenHash, now, method, data) {
+  const player = await db.prepare(`
+    SELECT p.seat FROM challenge_players p JOIN challenges c ON c.id = p.challenge_id
+    WHERE c.id = ? AND c.expires_at > ? AND p.token_hash = ?
+  `).bind(id, now, tokenHash).first();
+  if (!player) return error('Chat is available only to players in an active challenge.', 403);
+
+  if (method === 'POST') {
+    const body = typeof data?.body === 'string' ? data.body.trim() : '';
+    if (!body || body.length > 500 || !uuid.test(data?.clientId || '')) {
+      return error('Enter a message of up to 500 characters.', 400);
+    }
+    await db.prepare(`
+      INSERT INTO challenge_messages (challenge_id, seat, client_id, body) VALUES (?, ?, ?, ?)
+      ON CONFLICT (challenge_id, seat, client_id) DO NOTHING
+    `).bind(id, player.seat, data.clientId, body).run();
+  }
+  const { results } = await db.prepare(`
+    SELECT id, seat, body FROM challenge_messages WHERE challenge_id = ? ORDER BY id DESC LIMIT 50
+  `).bind(id).all();
+  return json({ messages: results.reverse().map(m => ({ id: m.id, mine: m.seat === player.seat, body: m.body })) });
+}
+
 async function handleChallenge({ request, env, params }) {
   const [id, action, ...rest] = params.route || [];
   const method = request.method;
   const isRoom = id && uuid.test(id) && !rest.length;
   const isCreate = id === 'create' && !action && !rest.length && method === 'POST';
+  const isChat = isRoom && action === 'chat' && ['GET', 'POST'].includes(method);
   const isRead = isRoom && !action && method === 'GET';
   const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next', 'title'].includes(action);
-  if (!isCreate && !isRead && !isAction) return error('Unknown challenge route.', 404);
+  if (!isCreate && !isRead && !isAction && !isChat) return error('Unknown challenge route.', 404);
   if (!env.CHALLENGE_DB) return error('Multiplayer is unavailable until its database is connected.', 503);
 
   const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token || !uuid.test(token)) return error('A valid player token is required.', 401);
 
   let data;
-  if (isCreate || ['guess', 'next', 'title'].includes(action) || (action === 'forfeit' && request.body)) {
+  if (isCreate || (isChat && method === 'POST') || ['guess', 'next', 'title'].includes(action) || (action === 'forfeit' && request.body)) {
     try {
       data = await request.json();
     } catch {
@@ -246,6 +270,7 @@ async function handleChallenge({ request, env, params }) {
       if (typeof data?.id !== 'string' || !uuid.test(data.id)) return error('Invalid challenge ID.', 400);
       return await createRoom(db, data.id, tokenHash, now);
     }
+    if (isChat) return await chat(db, id, tokenHash, now, method, data);
     if (action === 'join') return await joinRoom(db, id, tokenHash, now);
 
     const room = await readRoom(db, id, now);
