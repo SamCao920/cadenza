@@ -344,7 +344,7 @@
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
-  <script src="challenge.js?v=title-input-2"></script>
+  <script src="challenge.js?v=device-audio-1"></script>
   <script>
     (function () {
       'use strict';
@@ -595,7 +595,7 @@
 
         ensureWebAudio() {
           if (this.hasAnalyserLink) {
-            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
             return;
           }
           try {
@@ -613,7 +613,7 @@
             this.gainNode.connect(this.analyser);
             this.analyser.connect(this.ctx.destination);
             this.hasAnalyserLink = true;
-            if (this.ctx.state === 'suspended') this.ctx.resume();
+            if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
           } catch (_) {
             this.hasAnalyserLink = false;
           }
@@ -701,13 +701,9 @@
           if (typeof onStatusChange === 'function') onStatusChange();
 
           try {
-            const { urls } = await this.resolvePieceUrls(piece);
-            signal.throwIfAborted();
+            // Activate the audio context during this device's Play gesture.
             this.ensureWebAudio();
-            if (this.ctx && this.ctx.state === 'suspended') {
-              await this.ctx.resume();
-            }
-
+            const { urls } = this.urlCache[piece.id] || await this.resolvePieceUrls(piece);
             let played = false;
             for (const url of urls) {
               signal.throwIfAborted();
@@ -715,7 +711,9 @@
                 await this.loadAndPlayUrl(url, this.excerptStart, signal);
                 played = true;
                 break;
-              } catch (_) {}
+              } catch (error) {
+                if (error.name === 'NotAllowedError') throw error;
+              }
             }
 
             signal.throwIfAborted();
@@ -731,7 +729,10 @@
             if (signal.aborted) return;
             this.isLoading = false;
             this.isPlaying = false;
-            this.errorMsg = 'Could not stream recording — check internet connection and press Play to retry.';
+            this.audioEl.pause();
+            this.errorMsg = err.name === 'NotAllowedError'
+              ? 'Recording ready. Tap Play on this device to listen.'
+              : 'Could not stream recording. Check your connection and press Play to retry.';
             if (typeof onStatusChange === 'function') onStatusChange();
           }
         },
@@ -739,57 +740,24 @@
         loadAndPlayUrl(url, startSec, signal) {
           return new Promise((resolve, reject) => {
             const el = this.audioEl;
-            let settled = false;
-
-            const cleanup = () => {
-              el.removeEventListener('canplay', onCanPlay);
-              el.removeEventListener('error', onError);
-              signal.removeEventListener('abort', onAbort);
+            const seekToStart = () => {
+              if (startSec > 0 && startSec < el.duration) el.currentTime = startSec;
+            };
+            const finish = (error) => {
               clearTimeout(timer);
+              el.removeEventListener('loadedmetadata', seekToStart);
+              signal.removeEventListener('abort', onAbort);
+              if (error) reject(error);
+              else resolve();
             };
-
-            const onCanPlay = () => {
-              if (settled) return;
-              settled = true;
-              cleanup();
-              try {
-                if (startSec > 0 && el.duration && startSec < el.duration) {
-                  el.currentTime = startSec;
-                }
-              } catch (_) {}
-              const p = el.play();
-              if (p && typeof p.then === 'function') {
-                p.then(resolve).catch(reject);
-              } else {
-                resolve();
-              }
-            };
-
-            const onError = () => {
-              if (settled) return;
-              settled = true;
-              cleanup();
-              reject(new Error('Audio load error'));
-            };
-
-            const onAbort = () => {
-              settled = true;
-              cleanup();
-              reject(signal.reason);
-            };
-
-            const timer = setTimeout(() => {
-              if (settled) return;
-              settled = true;
-              cleanup();
-              reject(new Error('Audio load timeout'));
-            }, 12000);
-
-            el.addEventListener('canplay', onCanPlay);
-            el.addEventListener('error', onError);
+            const onAbort = () => finish(signal.reason);
+            const timer = setTimeout(() => finish(new Error('Audio load timeout')), 12000);
             signal.addEventListener('abort', onAbort, { once: true });
+            el.addEventListener('loadedmetadata', seekToStart, { once: true });
             el.src = url;
-            el.load();
+            // play() waits for buffering. Calling it here preserves the tap on
+            // browsers that require user activation for audible media.
+            el.play().then(() => finish(), finish);
           });
         },
 
@@ -981,7 +949,7 @@
         } else {
           elIconPlay.classList.remove('hidden');
           elIconPause.classList.add('hidden');
-          elBtnPlayText.textContent = 'Play Excerpt';
+          elBtnPlayText.textContent = activeChallenge ? 'Play on this device' : 'Play Excerpt';
           elExcerptStatus.textContent = audioEngine.errorMsg
             ? audioEngine.errorMsg
             : (state.status === 'playing'
