@@ -44,3 +44,15 @@ In the Pages project, open **Settings → Bindings** and bind the database as `C
 
 ## Audio Attribution
 All recordings are streamed live from [Wikimedia Commons](https://commons.wikimedia.org/) under Public Domain or Creative Commons licenses. Performer and source attributions are displayed on each piece's post-round reveal card.
+
+## Player accounts, friends, and standings
+
+Open **Players & leaderboards** to sign in with GitHub, send a request by Cadenza player name, or accept, decline, cancel, and remove friends. Each account keeps the name assigned on its first sign-in. The global and friends tables show up to 50 players, ranked by match wins and then draws. A completed five-round challenge counts once when both players signed in before taking their seats. Guest games, Solo, Daily, and Setlist remain available.
+
+Apply the account migration to the D1 database bound to the deployment:
+
+```sh
+npx wrangler d1 execute cadenza --remote --file db/migrations/0005_player_accounts.sql
+```
+
+Register a [GitHub OAuth app](https://github.com/settings/applications/new) with the game's HTTPS origin as its homepage and `https://YOUR-GAME-HOST/api/account/callback` as its authorization callback. Set `GITHUB_CLIENT_ID` and the encrypted secret `GITHUB_CLIENT_SECRET` in the Cloudflare Pages project's production environment, then redeploy. Use a separate OAuth app and D1 database for previews. Cadenza requests no private repository or email permissions. Its sign-in session lasts 30 days and can be ended with **Sign out**.
