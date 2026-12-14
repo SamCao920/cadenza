@@ -75,6 +75,13 @@
           : friend.outgoing ? 'Request sent' : 'Friend request';
         identity.append(note);
       }
+      if (friend.played) {
+        const record = document.createElement('small');
+        const losses = friend.played - friend.wins - friend.draws;
+        record.textContent = friend.wins + 'W · ' + losses + 'L · ' + friend.draws + 'D';
+        record.title = 'Your wins, losses and draws against ' + friend.handle;
+        identity.append(record);
+      }
       row.append(identity);
       function button(label, action) {
         const b = document.createElement('button');

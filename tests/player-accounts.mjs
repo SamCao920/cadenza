@@ -88,13 +88,38 @@ test('accounts, mutual friendships and durable ranked match results', async () =
     }
     const result=await (await call(challenge,id+'/forfeit',{token:guest,data:{round}})).json();
     if (round === 1) {
-      assert.deepEqual(result.history[0].opponentTitles,['Symphony No. 8','Symphony No. 9']);
-      assert.equal(result.opponent.guesses.length,1);
+      assert.equal(result.history[0].opponentTitles,undefined);
+      assert.equal(result.history[0].opponentGuesses,undefined);
+      assert.deepEqual(result.opponent.guesses,[]);
+      const solved = await (await call(challenge,id,{token:host})).json();
+      assert.deepEqual(solved.history[0].myTitles,['Symphony No. 8','Symphony No. 9']);
     }
     if (round<5) await call(challenge,id+'/next',{token:guest,data:{round}});
     else assert.equal(result.result,'loss');
   }
   await call(challenge,id,{token:host});
+  const rematch = (token,data,cookie) => call(challenge,id+'/rematch',{token,data,cookie});
+  const nextHost = crypto.randomUUID(), nextGuest = crypto.randomUUID();
+  assert.equal((await rematch(crypto.randomUUID())).status,403);
+  assert.equal((await (await rematch(host,{token:nextHost},session)).json()).nextRoom,null);
+  assert.equal((await (await rematch(guest)).json()).invited,true);
+  await rematch(host,{cancel:true});
+  assert.equal((await (await rematch(guest)).json()).invited,false);
+  await rematch(guest,{token:nextGuest},bob);
+  const {nextRoom} = await (await rematch(host,{token:nextHost},session)).json();
+  assert.ok(nextRoom && nextRoom !== id);
+  assert.equal((await (await rematch(guest,{token:nextGuest},bob)).json()).nextRoom,nextRoom);
+  assert.equal((await call(challenge,nextRoom,{token:host})).status,403);
+  for (const token of [nextHost,nextGuest]) {
+    const fresh = await (await call(challenge,nextRoom,{token})).json();
+    assert.equal(fresh.round,1);
+    assert.deepEqual(fresh.tally,{you:0,opponent:0});
+    assert.ok(fresh.opponent);
+  }
+  assert.equal((await call(challenge,nextRoom+'/rematch',{token:nextHost,data:{token:host}})).status,409);
+  assert.equal((await profile(session)).friends[0].wins,1);
+  assert.equal((await profile(bob)).friends[0].played,1);
+  assert.equal((await profile(bob)).friends[0].wins,0);
   // A guest match still plays normally and cannot enter either leaderboard.
   const guestRoom = crypto.randomUUID();
   assert.equal((await call(challenge,'create',{token:host,data:{id:guestRoom}})).status,200);
@@ -151,11 +176,20 @@ test('accounts, mutual friendships and durable ranked match results', async () =
   const wrong = target === 'bach' ? 'mozart' : 'bach';
   await call(challenge,direct+'/guess',{token:host,data:{round:1,turn:1,composerId:wrong}});
   const visible = async () => (await (await call(challenge,direct,{token:guest})).json()).opponent.guesses;
-  assert.deepEqual(await visible(),[catalog.COMPOSER_MAP[wrong].name]);
+  assert.deepEqual(await visible(),[]);
   await call(challenge,direct+'/guess',{token:host,data:{round:1,turn:2,composerId:target}});
-  assert.deepEqual(await visible(),[catalog.COMPOSER_MAP[wrong].name]);
-  await call(challenge,direct+'/forfeit',{token:guest,data:{round:1}});
+  assert.deepEqual(await visible(),[]);
+  await call(challenge,direct+'/guess',{token:guest,data:{round:1,turn:1,composerId:target}});
   assert.deepEqual(await visible(),[catalog.COMPOSER_MAP[wrong].name,catalog.COMPOSER_MAP[target].name]);
+  await call(challenge,direct+'/next',{token:guest,data:{round:1}});
+  const fresh = await (await call(challenge,direct,{token:guest})).json();
+  assert.deepEqual(fresh.opponent.guesses,[]);
+  assert.equal(fresh.history[0].opponentGuesses.length,2);
+  const second = catalog.CURATED_PIECES.find(p=>p.id===fresh.pieceId).composerId;
+  await call(challenge,direct+'/guess',{token:host,data:{round:2,turn:1,composerId:second === 'bach' ? 'mozart' : 'bach'}});
+  assert.deepEqual(await visible(),[]);
+  await call(challenge,direct+'/guess',{token:guest,data:{round:2,turn:1,composerId:second}});
+  assert.equal((await visible()).length,1);
   const declined = crypto.randomUUID();
   await create('Bob',declined);
   await call(account,'cancel-invite',{cookie:bob,data:{room:declined}});

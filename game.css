@@ -311,3 +311,35 @@ input { caret-color: var(--forest); }
 #reveal-card .font-mono { font-family: inherit; letter-spacing: normal; text-transform: none; font-size: 13px; color: #605d55; }
 #reveal-card p.font-serif-display { font-size: 18px; margin-block: 8px; }
 #reveal-card button { font-size: 14px; min-height: 40px; }
+
+#chat-unread:not(:empty) { margin: 0 auto 0 10px; font-size: 13px; font-weight: 600; color: #913c31; }
+#rematch-status:not(:empty) { margin-top: 16px; color: var(--accent); font-size: 14px; }
+.match-actions button { border-radius: 4px; font-size: 14px; min-height: 42px; }
+.match-actions button:not(#match-rematch) { background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+.round-table details p { margin-top: 6px; }
+.round-table details strong { display: block; }
+@media (max-width: 450px) {
+  .match-actions { gap: 6px 12px; margin-top: 18px; }
+  .match-actions button { font-size: 13px; margin-top: 0; }
+  .match-actions button:not(#match-rematch) { padding-inline: 0; }
+}
+.match-final .match-actions { margin: 12px 0 18px; }
+.match-final .match-actions button { margin-top: 0; }
+@media (max-width: 560px) {
+  .round-table, .round-table tbody { display: block; }
+  .round-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .round-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    column-gap: 8px;
+    border-top: 1px solid #ffffff40;
+    padding-block: 12px;
+  }
+  #completed-rounds tbody tr { border-color: var(--rule); }
+  .round-table tbody td { border: 0; font-size: 13px; padding: 4px 0; }
+  .round-table td:first-child { grid-column: 1 / -1; font-size: 14px; margin-bottom: 6px; }
+  .round-table td:not(:first-child)::before { display: block; color: var(--accent, var(--muted)); font-size: 12px; }
+  .round-table td:nth-child(2)::before { content: 'You'; }
+  .round-table td:nth-child(3)::before { content: 'Opponent'; }
+  .round-table td:nth-child(4)::before { content: 'Result'; }
+}

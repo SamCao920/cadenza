@@ -100,8 +100,12 @@ function roomResponse(room, tokenHash) {
       result: verdict(score(theirs), score(mine)),
       bonus: board.bonusSeat === mine.seat ? 'you' : board.bonusSeat === theirs.seat ? 'opponent' : null,
       you: mine.status === 'won' ? mine.guesses.length : null,
-      opponentGuesses: names(theirs.guesses),
-      opponentTitles: theirs.titles || [],
+      myGuesses: names(mine.guesses),
+      myTitles: mine.titles || [],
+      ...(mine.status === 'won' ? {
+        opponentGuesses: names(theirs.guesses),
+        opponentTitles: theirs.titles || []
+      } : {}),
       opponent: theirs.status === 'won' ? theirs.guesses.length : null
     };
   });
@@ -123,7 +127,7 @@ function roomResponse(room, tokenHash) {
     history, tally, roundResult, titleBonus, titleRemaining: titleLimit - (you.titles?.length || 0),
     you: { guesses: you.guesses, status: you.status },
     opponent: opponent ? {
-      guesses: names(!roundResult && opponent.status === 'won' ? opponent.guesses.slice(0,-1) : opponent.guesses),
+      guesses: you.status === 'won' ? names(opponent.guesses) : [],
       status: roundResult ? opponent.status : opponent.status === 'playing' ? 'playing' : 'finished',
       ...(roundResult ? { guessCount: opponent.guesses.length } : {})
     } : null,
@@ -329,22 +333,78 @@ async function chatMessages(db,id,player,method,data) {
   return json({ messages: results.reverse().map(m => ({ id: m.id, mine: m.seat === player.seat, body: m.body })) });
 }
 
+// A vote supplies a fresh seat token. Both votes and the new match are
+// committed in one D1 batch, so retries never create a second game.
+async function rematch(db, id, tokenHash, now, request, data) {
+  const player = await db.prepare(`SELECT seat, account_id FROM challenge_players p
+    JOIN challenges c ON c.id=p.challenge_id WHERE c.id=? AND c.expires_at>? AND p.token_hash=?`)
+    .bind(id,now,tokenHash).first();
+  if (!player) return error('This seat is no longer available.',403);
+  const mine = player.seat === 1 ? 'host' : 'guest';
+  const other = player.seat === 1 ? 'guest' : 'host';
+  const status = async () => {
+    const row = await db.prepare(`SELECT next_room, host_hash, guest_hash FROM rematches WHERE room=?`).bind(id).first();
+    const voted = Boolean(row?.[mine + '_hash']);
+    const invited = Boolean(row?.[other + '_hash']);
+    return json({voted,invited,nextRoom:voted && invited ? row.next_room : null});
+  };
+  if (request.method === 'GET') {
+    try { return await status(); }
+    catch (err) {
+      if (!/no such table: rematches/i.test(err.message)) throw err;
+      return json({voted:false,invited:false,nextRoom:null});
+    }
+  }
+  const room = await readRoom(db,id,now);
+  if (!room || room.round !== room.total || !completed(room)) return error('Finish the match first.',409);
+  if (data?.cancel !== true && !uuid.test(data?.token || '')) return error('Invalid rematch request.',400);
+  await db.prepare(`CREATE TABLE IF NOT EXISTS rematches (
+    room TEXT PRIMARY KEY REFERENCES challenges(id) ON DELETE CASCADE,
+    next_room TEXT NOT NULL UNIQUE, host_hash TEXT, guest_hash TEXT, host_id INTEGER, guest_id INTEGER
+  )`).run();
+  if (data.cancel) {
+    await db.prepare(`UPDATE rematches SET ${mine}_hash=NULL, ${mine}_id=NULL
+      WHERE room=? AND ${other}_hash IS NULL`).bind(id).run();
+    return status();
+  }
+  const account = await currentAccount(request,db);
+  const accountId = account?.id === player.account_id ? player.account_id : null;
+  const piece = choosePiece(room.boards);
+  const ready = 'room=? AND host_hash IS NOT NULL AND guest_hash IS NOT NULL';
+  await db.batch([
+    db.prepare(`INSERT INTO rematches(room,next_room) VALUES(?,?) ON CONFLICT(room) DO NOTHING`)
+      .bind(id,crypto.randomUUID()),
+    db.prepare(`UPDATE rematches SET ${mine}_hash=?, ${mine}_id=? WHERE room=? AND ${mine}_hash IS NULL`)
+      .bind(await hashToken(data.token),accountId,id),
+    db.prepare(`INSERT INTO challenges(id,piece_id,expires_at)
+      SELECT next_room,?,? FROM rematches WHERE ${ready} ON CONFLICT(id) DO NOTHING`)
+      .bind(piece.id,now+roomLifetime,id),
+    db.prepare(`INSERT INTO challenge_rounds(challenge_id,round_no,piece_id,title_bonus_seat)
+      SELECT next_room,1,?,0 FROM rematches WHERE ${ready} ON CONFLICT DO NOTHING`).bind(piece.id,id),
+    ...['host','guest'].map((side,index) => db.prepare(`INSERT INTO challenge_players(challenge_id,seat,token_hash,account_id)
+      SELECT next_room,?,${side}_hash,${side}_id FROM rematches WHERE ${ready} ON CONFLICT(challenge_id,seat) DO NOTHING`)
+      .bind(index+1,id))
+  ]);
+  return status();
+}
+
 async function handleChallenge({ request, env, params }) {
   const [id, action, ...rest] = params.route || [];
   const method = request.method;
   const isRoom = id && uuid.test(id) && !rest.length;
   const isCreate = id === 'create' && !action && !rest.length && method === 'POST';
+  const isRematch = isRoom && action === 'rematch' && ['GET','POST'].includes(method);
   const isChat = isRoom && action === 'chat' && ['GET', 'POST'].includes(method);
   const isRead = isRoom && !action && method === 'GET';
   const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next', 'title'].includes(action);
-  if (!isCreate && !isRead && !isAction && !isChat) return error('Unknown challenge route.', 404);
+  if (!isCreate && !isRead && !isAction && !isChat && !isRematch) return error('Unknown challenge route.', 404);
   if (!env.CHALLENGE_DB) return error('Multiplayer is unavailable until its database is connected.', 503);
 
   const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token || !uuid.test(token)) return error('A valid player token is required.', 401);
 
   let data;
-  if (isCreate || (isChat && method === 'POST') || ['guess', 'next', 'title'].includes(action) || (action === 'forfeit' && request.body)) {
+  if (isCreate || ((isChat || isRematch) && method === 'POST') || ['guess', 'next', 'title'].includes(action) || (action === 'forfeit' && request.body)) {
     try {
       data = await request.json();
     } catch {
@@ -360,6 +420,7 @@ async function handleChallenge({ request, env, params }) {
       if (typeof data?.id !== 'string' || !uuid.test(data.id)) return error('Invalid challenge ID.', 400);
       return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db), data.friend);
     }
+    if (isRematch) return await rematch(db,id,tokenHash,now,request,data);
     if (isChat) return await chat(db, id, tokenHash, now, method, data);
     if (action === 'join') return await joinRoom(db, id, tokenHash, now, await currentAccount(request, db));
 
