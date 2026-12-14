@@ -1,3 +1,5 @@
+import { cancelInvite, pendingInvites } from '../../../lib/invitations.js';
+import { allowAttempt, passwordHash, validPassword, verifyPassword } from '../../../lib/player-password.js';
 import { cookieValue, currentAccount, digest } from '../../../lib/account-session.js';
 
 const day = 86400000;
@@ -54,30 +56,33 @@ async function login(request, env, url, callback) {
   return redirect(home, [clear, cookie('__Host-cadenza',token,30*86400)]);
 }
 
+const validHandle = name => typeof name === 'string' && /^[a-z0-9_-]{3,24}$/i.test(name);
+const invalidHandle = () => fail('Use 3–24 letters, numbers, hyphens or underscores.', 400);
+const invalidPassword = () => fail('Use a password of 12–128 characters.',400);
+const slowDown = () => fail('Too many attempts. Try again in five minutes.',429);
+const taken = error => /UNIQUE constraint failed: accounts.handle/i.test(error.message);
+
 // Local accounts use negative IDs so GitHub identities stay independent.
-async function localLogin(db, route, data) {
+async function localLogin(db, request, route, data) {
   const handle = typeof data?.handle === 'string' ? data.handle.trim() : '';
-  if (!/^[a-z0-9_-]{3,24}$/i.test(handle)) return fail('Use 3–24 letters, numbers, hyphens or underscores.', 400);
+  if (!validHandle(handle)) return invalidHandle();
   const registering = route === 'register';
-  const code = registering ? crypto.randomUUID() : data.code;
-  if (typeof code !== 'string' || code.length > 80) return fail('Check your name and sign-in code.', 401);
-  const hash = await digest('cadenza-code:' + code.trim().toLowerCase());
+  if (registering && !validPassword(data.password)) return invalidPassword();
+  if (!await allowAttempt(db,request,handle)) return slowDown();
   const statements = [];
   let id;
   if (registering) {
-    // Create the optional table on first registration for existing D1 installations.
     await db.prepare(`CREATE TABLE IF NOT EXISTS player_codes (
       account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
       digest TEXT NOT NULL UNIQUE
     )`).run();
-    id = -parseInt(crypto.randomUUID().replaceAll('-', '').slice(0, 13), 16);
+    id = -parseInt(crypto.randomUUID().replaceAll('-', '').slice(0, 13), 16) || -1;
     statements.push(db.prepare('INSERT INTO accounts(id,handle) VALUES(?,?)').bind(id,handle),
-      db.prepare('INSERT INTO player_codes(account_id,digest) VALUES(?,?)').bind(id,hash));
+      db.prepare('INSERT INTO player_codes(account_id,digest) VALUES(?,?)').bind(id,await passwordHash(data.password)));
   } else {
     const account = await db.prepare('SELECT id FROM accounts WHERE handle=? AND id<0').bind(handle).first();
-    if (!account || !await db.prepare('SELECT 1 FROM player_codes WHERE account_id=? AND digest=?').bind(account.id,hash).first()) {
-      return fail('Check your name and sign-in code.', 401);
-    }
+    const record = account && await db.prepare('SELECT digest FROM player_codes WHERE account_id=?').bind(account.id).first();
+    if (!await verifyPassword(data.password,record?.digest)) return fail('Check your username and password.',401);
     id = account.id;
   }
   const token = crypto.randomUUID() + crypto.randomUUID();
@@ -86,14 +91,43 @@ async function localLogin(db, route, data) {
   try {
     await db.batch(statements);
   } catch (error) {
-    if (registering && /UNIQUE constraint failed: accounts.handle/i.test(error.message)) {
-      return fail('That name is taken. Choose another.',409);
-    }
+    if (registering && taken(error)) return fail('That name is taken. Choose another.',409);
     throw error;
   }
-  const response = json(registering ? { code } : {});
+  const response = json({});
   response.headers.append('Set-Cookie',cookie('__Host-cadenza',token,30*86400));
   return response;
+}
+
+async function settings(db, request, user, data) {
+  if (data?.owner !== user.handle) return fail('Account changed. Reopen your profile.',409);
+  if (data.action === 'rename') {
+    if (!validHandle(data.handle)) return invalidHandle();
+    try {
+      await db.prepare('UPDATE accounts SET handle=? WHERE id=?').bind(data.handle,user.id).run();
+    } catch (error) {
+      if (taken(error)) return fail('That name is taken. Choose another.',409);
+      throw error;
+    }
+    return json({handle:data.handle});
+  }
+  const revoke = db.prepare('DELETE FROM sessions WHERE account_id=? AND digest<>?')
+    .bind(user.id,await digest(cookieValue(request,'__Host-cadenza')));
+  if (data.action === 'sign-out-others') {
+    await revoke.run();
+    return json({});
+  }
+  if (data.action !== 'password' || user.id >= 0) return fail('Invalid account change.',400);
+  if (!validPassword(data.password)) return invalidPassword();
+  if (!await allowAttempt(db,request,user.handle)) return slowDown();
+  const record = await db.prepare('SELECT digest FROM player_codes WHERE account_id=?').bind(user.id).first();
+  if (!await verifyPassword(data.current,record?.digest)) return fail('Check your current password.',401);
+  const [change] = await db.batch([
+    db.prepare('UPDATE player_codes SET digest=? WHERE account_id=? AND digest=? RETURNING account_id')
+      .bind(await passwordHash(data.password),user.id,record.digest), revoke
+  ]);
+  if (!change.results.length) return fail('Password changed. Sign in again.',409);
+  return json({});
 }
 
 async function friends(db, me) {
@@ -115,6 +149,9 @@ async function changeFriend(db, me, data) {
   } else if (data.action === 'accept') {
     await db.prepare('UPDATE friendships SET accepted=1 WHERE low=? AND high=? AND sender<>?').bind(...pair,me).run();
   } else {
+    for (const invite of await pendingInvites(db,me)) {
+      if (invite.handle.toLowerCase() === data.handle.trim().toLowerCase()) await cancelInvite(db,me,invite.room);
+    }
     await db.prepare('DELETE FROM friendships WHERE low=? AND high=?').bind(...pair).run();
   }
   return json({friends:await friends(db,me)});
@@ -144,20 +181,23 @@ export async function onRequest({request,env,params}) {
   try {
     if (request.method === 'GET' && ['login','callback'].includes(route)) return await login(request,env,url,route==='callback');
     const user = await currentAccount(request,db);
+    if (request.method === 'GET' && route === 'invites') return json({invites:user ? await pendingInvites(db,user.id) : []});
     if (request.method === 'GET' && route === 'profile') return json({handle:user?.handle || null,
+      invites:user ? await pendingInvites(db,user.id) : [],
+      provider:user ? (user.id < 0 ? "password" : "github") : null,
       loginAvailable:Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), friends:user ? await friends(db,user.id) : []});
     if (request.method === 'GET' && route === 'standings') {
       const onlyFriends = url.searchParams.get('scope') === 'friends';
       if (onlyFriends && !user) return fail('Sign in to view friends.',401);
       return json({rows:await standings(db,user?.id,onlyFriends)});
     }
-    if (post && ['register','code'].includes(route)) {
+    if (post && ['register','password'].includes(route)) {
       if (user) return fail('Sign out before switching accounts.',409);
       let data;
       try { data = await request.json(); } catch { return fail('Invalid request.',400); }
-      return await localLogin(db,route,data);
+      return await localLogin(db,request,route,data);
     }
-    if (!post || !['logout','friends'].includes(route)) return fail('Unknown route.',404);
+    if (!post || !['logout','friends','settings','cancel-invite'].includes(route)) return fail('Unknown route.',404);
     if (!user) return fail('Sign in first.',401);
     if (route === 'logout') {
       await db.prepare('DELETE FROM sessions WHERE digest=?').bind(await digest(cookieValue(request,'__Host-cadenza'))).run();
@@ -165,6 +205,11 @@ export async function onRequest({request,env,params}) {
     }
     let data;
     try { data=await request.json(); } catch { return fail('Invalid request.',400); }
+    if (route === 'cancel-invite' && typeof data?.room === 'string') {
+      await cancelInvite(db,user.id,data.room);
+      return json({});
+    }
+    if (route === "settings") return await settings(db,request,user,data);
     return await changeFriend(db,user.id,data);
   } catch (error) {
     console.error('Account request failed',error.name);
