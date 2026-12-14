@@ -186,3 +186,36 @@ input { caret-color: var(--forest); }
 @media (min-width: 600px) {
   #players { right: max(20px, calc((100vw - 760px) / 2)); top: 5.6rem; }
 }
+
+#settings-panel form, #settings-panel #logout-others {
+  border-top: 1px solid var(--rule);
+  padding-top: 14px;
+}
+#settings-panel form:first-child { border: 0; padding-top: 0; }
+#settings-panel .rename-row { display: flex; align-items: center; gap: 8px; margin-block: 6px; }
+#settings-panel .rename-row input { margin: 0; min-width: 0; }
+#settings-panel [type=submit] { margin-right: 0; min-height: 40px; }
+#settings-panel [type=submit]:disabled { opacity: .55; }
+#password-form button { margin-top: 12px; }
+#players-status[data-success] { color: var(--forest); }
+@media (max-width: 390px) {
+  .player-views button { padding-inline: 2px; font-size: 13px; min-height: 38px; }
+}
+#account-button { position: relative; }
+#account-button.has-invite::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--paper);
+  background: #a34433;
+}
+#friends-list li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#friends-list .friend-play { background: var(--forest); color: white; border-radius: 4px; padding: 7px 10px; margin-left: auto; text-decoration: none; }
+#listen-after-round button { margin: 10px 16px 0 0; padding-block: 6px; text-decoration: underline; text-underline-offset: 3px; }
+#full-audio { width: 100%; margin-top: 8px; }
+#opponent-guesses, .round-table details { overflow-wrap: anywhere; line-height: 1.5; }
+.round-table summary { cursor: pointer; margin-top: 5px; }

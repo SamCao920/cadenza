@@ -4,7 +4,7 @@
   const roomIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const storagePrefix = 'cadenza_challenge_';
 
-  globalThis.mountCadenzaChallenges = function ({ onRoom, onLeave, pieces, audio, copyScore }) {
+  globalThis.mountCadenzaChallenges = function ({ onRoom, onLeave, onStopExcerpt, pieces, audio, copyScore }) {
     const heading = document.getElementById('challenge-heading');
     const modes = document.getElementById('game-modes');
     const modeStatus = document.getElementById('mode-status');
@@ -151,6 +151,8 @@
     function summary() {
       if (!room) return id && !unavailable ? 'Join to hear the same excerpt on your own device.' : '';
       if (room.result) return '';
+      if (room.invited && !room.opponent) return 'Challenge sent. Waiting for ' + room.invited + ' to join.';
+      if (room.titleBonus === 'exhausted') return 'No title guesses left. Waiting for your opponent.';
       if (room.titleBonus === 'waiting') return 'Composer solved. Share your invite to open the title bonus when your opponent joins.';
       if (room.titleBonus === 'open') return 'Composer solved. Name the piece before your opponent solves the composer.';
       if (room.titleBonus === 'earned' && !room.roundResult) return 'Correct title. You earned a bonus point.';
@@ -167,6 +169,56 @@
       return 'Fewest guesses wins the round. Name the piece before your opponent solves for a bonus point.';
     }
 
+    const listen = document.getElementById('listen-after-round');
+    const full = document.getElementById('full-audio');
+    const listenError = document.getElementById('listen-error');
+    let listeningRound = '';
+    let loadId = 0;
+
+    function stopFull() {
+      loadId++;
+      full.pause();
+      full.removeAttribute('src');
+      full.load();
+      full.hidden = true;
+      listenError.textContent = '';
+    }
+
+    async function listenToRecording(resume) {
+      const piece = pieces[room?.pieceId];
+      if (!piece || !room.roundResult) return;
+      const position = resume && audio.lastPiece === piece.id ? audio.audioEl?.currentTime || 0 : 0;
+      resetReplay();
+      audio.stop();
+      onStopExcerpt();
+      stopFull();
+      const version = loadId;
+      full.volume = audio.volume;
+      full.muted = audio.isMuted;
+      full.hidden = false;
+      try {
+        const {urls} = audio.urlCache[piece.id] || await audio.resolvePieceUrls(piece);
+        for (const url of urls) {
+          if (version !== loadId) return;
+          full.src = url;
+          full.onloadedmetadata = () => {
+            if (version === loadId && position < full.duration) full.currentTime = position;
+          };
+          try { await full.play(); return; }
+          catch (err) {
+            if (err.name === 'NotAllowedError') return; // Native controls remain available.
+          }
+        }
+      } catch {}
+      if (version === loadId) listenError.textContent = 'Recording unavailable. Try again.';
+    }
+
+    document.getElementById('continue-piece').addEventListener('click', () => listenToRecording(true));
+    document.getElementById('restart-piece').addEventListener('click', () => listenToRecording(false));
+    for (const key of ['btn-play','btn-replay']) {
+      document.getElementById(key).addEventListener('click', () => { if (!full.hidden) stopFull(); });
+    }
+
     function resetReplay() {
       if (replayButton) {
         audio.stop();
@@ -178,6 +230,7 @@
     }
 
     function toggleReplay(button, piece) {
+      if (!full.hidden) stopFull();
       const wasActive = button === replayButton;
       resetReplay();
       if (wasActive) return;
@@ -208,6 +261,12 @@
           work.className = 'work-title';
           work.textContent = piece.title;
           recording.appendChild(work);
+          const guesses = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = 'Opponent’s guesses';
+          guesses.append(summary, r.opponentGuesses?.join(', ') || 'No composer guesses.');
+          if (r.opponentTitles?.length) guesses.append(document.createElement('br'), 'Titles: ' + r.opponentTitles.join(' · '));
+          recording.appendChild(guesses);
           if (allowReplay) {
             const button = document.createElement('button');
             button.type = 'button';
@@ -263,10 +322,24 @@
       again.disabled = next.disabled = create.disabled = join.disabled = leave.disabled = busy;
       bonus.hidden = room?.titleBonus !== 'open';
       submitTitle.disabled = busy;
+      document.getElementById('title-remaining').textContent = bonus.hidden ? '' :
+        room.titleRemaining + (room.titleRemaining === 1 ? ' title guess left' : ' title guesses left');
+      const key = room?.roundResult ? room.id + '/' + room.round : '';
+      if (key !== listeningRound) {
+        stopFull();
+        listeningRound = key;
+      }
+      listen.hidden = !key;
       final.hidden = !isFinal;
-      share.hidden = !room || Boolean(room.opponent) || unavailable;
+      share.hidden = !room || Boolean(room.invited) || Boolean(room.opponent) || unavailable;
       if (!share.hidden) invite.value = urlFor(id).href;
       status.textContent = summary();
+      const guesses = document.getElementById('opponent-guesses');
+      const names = room?.opponent?.guesses || [];
+      const titles = room?.roundResult ? room.history.at(-1)?.opponentTitles : null;
+      guesses.hidden = !names.length && !titles?.length;
+      const line = 'Opponent’s guesses: ' + names.join(', ') + (titles?.length ? ' · Titles: ' + titles.join(' · ') : '');
+      if (guesses.textContent !== line) guesses.textContent = line;
       gameScreen.forEach(section => {
         section.hidden = isFinal || Boolean(id && !room && !unavailable)
           || (section.id === 'guess-input-section' && !bonus.hidden);
@@ -344,7 +417,7 @@
         if (problem.status === 422 && !bonus.hidden) titleFeedback.textContent = problem.message;
         else error.textContent = problem.message;
         if (id && (problem.status === 404 || (!room && problem.status === 409))) closeUnavailableRoom();
-        if (problem.status === 409 && room) {
+        if ([409,422].includes(problem.status) && room) {
           try { accept(await request(id, tokenFor(id))); } catch (_) {}
         }
       } finally {
@@ -358,6 +431,23 @@
         throw new Error('Open the hosted game or a localhost preview to play multiplayer.');
       }
     }
+
+    document.addEventListener('cadenza-friend-game', event => {
+      const {friend, invite} = event.detail;
+      if (busy || (id && id !== invite?.room && !room?.result && !confirm('Leave this game for another challenge?'))) return;
+      document.getElementById('players').hidePopover();
+      act(async () => {
+        requireSecureConnection();
+        const target = invite?.room || crypto.randomUUID();
+        const token = tokenFor(target,!invite?.outgoing);
+        if (!token) throw new Error('Reopen this game on the device where you sent the invite.');
+        const game = !invite ? await request('create',token,'POST',{id:target,friend})
+          : invite.outgoing ? await request(target,token) : await request(target+'/join',token,'POST');
+        history.replaceState(null,'',urlFor(game.id));
+        accept(game);
+        document.dispatchEvent(new Event('cadenza-invites-changed'));
+      });
+    });
 
     create.addEventListener('click', () => act(async () => {
       requireSecureConnection();

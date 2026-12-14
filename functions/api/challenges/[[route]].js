@@ -1,3 +1,4 @@
+import { ensureInvitations } from '../../../lib/invitations.js';
 import { currentAccount } from '../../../lib/account-session.js';
 import '../../../catalog.js';
 import { matchesPieceTitle } from '../../../lib/piece-titles.js';
@@ -6,6 +7,7 @@ const { COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece } = globalThis.Cade
 const piecesById = new Map(CURATED_PIECES.map(piece => [piece.id, piece]));
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const matchLength = 5;
+const titleLimit = 3;
 const roomLifetime = 7 * 24 * 60 * 60 * 1000;
 
 function json(data, status = 200) {
@@ -24,7 +26,7 @@ async function hashToken(token) {
 async function readRoom(db, id, now) {
   const [seats, rounds] = await db.batch([
     db.prepare(`
-      SELECT c.piece_id, p.seat, p.token_hash, p.guesses, p.status
+      SELECT c.piece_id, p.account_id, p.seat, p.token_hash, p.guesses, p.status
       FROM challenges c JOIN challenge_players p ON p.challenge_id = c.id
       WHERE c.id = ? AND c.expires_at > ?
     `).bind(id, now),
@@ -32,6 +34,14 @@ async function readRoom(db, id, now) {
   ]);
   if (!seats.results.length) return null;
   const players = seats.results;
+  let invited = null;
+  if (players.length === 1 && players[0].account_id != null) {
+    try {
+      invited = (await db.prepare('SELECT handle FROM invitations JOIN accounts ON recipient=id WHERE room=?').bind(id).first())?.handle;
+    } catch (err) {
+      if (!/no such table: invitations/i.test(err.message)) throw err;
+    }
+  }
   const legacy = rounds.results.length === 0;
   const boards = legacy ? [{
     pieceId: players[0].piece_id,
@@ -44,7 +54,23 @@ async function readRoom(db, id, now) {
       return { ...p, guesses: JSON.parse(row[prefix + '_guesses']), status: row[prefix + '_status'] };
     })
   }));
-  return { id, legacy, boards, round: boards.length, total: legacy ? 1 : matchLength, ...boards.at(-1) };
+  if (boards.some(b => b.players.some(p => p.status === 'won'))) {
+    const query = () => db.prepare('SELECT round_no,seat,answers FROM title_guesses WHERE room=?').bind(id).all();
+    let guesses;
+    try { guesses = await query(); }
+    catch (err) {
+      if (!/no such table: title_guesses/i.test(err.message)) throw err;
+      await db.prepare(`CREATE TABLE IF NOT EXISTS title_guesses (
+        room TEXT REFERENCES challenges(id) ON DELETE CASCADE, round_no INTEGER, seat INTEGER,
+        answers TEXT NOT NULL, submission TEXT NOT NULL, PRIMARY KEY(room,round_no,seat))`).run();
+      guesses = await query();
+    }
+    for (const row of guesses.results) {
+      const player = boards[row.round_no - 1]?.players.find(p => p.seat === row.seat);
+      if (player) player.titles = JSON.parse(row.answers);
+    }
+  }
+  return { id, invited, legacy, boards, round: boards.length, total: legacy ? 1 : matchLength, ...boards.at(-1) };
 }
 
 function score(player) {
@@ -64,6 +90,7 @@ function roomResponse(room, tokenHash) {
   const you = room.players.find(player => player.token_hash === tokenHash);
   if (!you) return error('Join the challenge to take a seat.', 403);
   const opponent = room.players.find(player => player.seat !== you.seat);
+  const names = guesses => guesses.map(id => COMPOSER_MAP[id]?.name || id);
   const history = room.boards.filter(completed).map(board => {
     const mine = board.players.find(p => p.seat === you.seat);
     const theirs = board.players.find(p => p.seat !== you.seat);
@@ -73,6 +100,8 @@ function roomResponse(room, tokenHash) {
       result: verdict(score(theirs), score(mine)),
       bonus: board.bonusSeat === mine.seat ? 'you' : board.bonusSeat === theirs.seat ? 'opponent' : null,
       you: mine.status === 'won' ? mine.guesses.length : null,
+      opponentGuesses: names(theirs.guesses),
+      opponentTitles: theirs.titles || [],
       opponent: theirs.status === 'won' ? theirs.guesses.length : null
     };
   });
@@ -86,14 +115,15 @@ function roomResponse(room, tokenHash) {
   let titleBonus = null;
   if (room.bonusSeat === you.seat) titleBonus = 'earned';
   else if (room.bonusSeat === 0 && you.status === 'won' && (!opponent || opponent.status === 'playing')) {
-    titleBonus = opponent ? 'open' : 'waiting';
+    titleBonus = !opponent ? 'waiting' : you.titles?.length >= titleLimit ? 'exhausted' : 'open';
   }
   const roundResult = completed(room) ? history.at(-1).result : null;
   return json({
-    id: room.id, pieceId: room.pieceId, round: room.round, total: room.total,
-    history, tally, roundResult, titleBonus,
+    id: room.id, invited: room.invited, pieceId: room.pieceId, round: room.round, total: room.total,
+    history, tally, roundResult, titleBonus, titleRemaining: titleLimit - (you.titles?.length || 0),
     you: { guesses: you.guesses, status: you.status },
     opponent: opponent ? {
+      guesses: names(!roundResult && opponent.status === 'won' ? opponent.guesses.slice(0,-1) : opponent.guesses),
       status: roundResult ? opponent.status : opponent.status === 'playing' ? 'playing' : 'finished',
       ...(roundResult ? { guessCount: opponent.guesses.length } : {})
     } : null,
@@ -107,9 +137,18 @@ function choosePiece(boards) {
   return pickPiece(available);
 }
 
-async function createRoom(db, id, tokenHash, now, account) {
+async function createRoom(db, id, tokenHash, now, account, friend) {
+  let recipient;
+  if (friend !== undefined) {
+    if (!account || typeof friend !== 'string') return error('Sign in to challenge a friend.',401);
+    recipient = await db.prepare(`SELECT a.id FROM accounts a JOIN friendships f
+      ON f.low=min(a.id,?) AND f.high=max(a.id,?) WHERE f.accepted=1 AND a.handle=?`)
+      .bind(account.id,account.id,friend).first();
+    if (!recipient) return error('Choose an accepted friend.',403);
+    await ensureInvitations(db);
+  }
   const piece = choosePiece([]);
-  await db.batch([
+  const statements = [
     db.prepare(`
       DELETE FROM challenges WHERE id IN (
         SELECT id FROM challenges WHERE expires_at <= ? LIMIT 20
@@ -128,17 +167,36 @@ async function createRoom(db, id, tokenHash, now, account) {
       INSERT INTO challenge_players (challenge_id, seat, token_hash, account_id) VALUES (?, 1, ?, ?)
       ON CONFLICT DO NOTHING
     `).bind(id, tokenHash, account?.id ?? null)
-  ]);
+  ];
+  if (recipient) {
+    statements.push(db.prepare(`DELETE FROM invitations WHERE room IN
+      (SELECT id FROM challenges WHERE expires_at<=?)`).bind(now));
+    statements.push(db.prepare(`INSERT INTO invitations(room,sender,recipient)
+      SELECT challenge_id,account_id,? FROM challenge_players
+      WHERE challenge_id=? AND seat=1 AND token_hash=? AND account_id=?
+      AND NOT EXISTS (SELECT 1 FROM challenge_players WHERE challenge_id=? AND seat=2)
+      ON CONFLICT(room) DO NOTHING`).bind(recipient.id,id,tokenHash,account.id,id));
+  }
+  try { await db.batch(statements); }
+  catch (err) {
+    if (/UNIQUE constraint failed: invitations.sender/i.test(err.message)) return error('You already sent an invite. Refresh Friends.',409);
+    throw err;
+  }
   return roomResponse(await readRoom(db, id, now), tokenHash);
 }
 
 async function joinRoom(db, id, tokenHash, now, account) {
-  await db.prepare(`
-    INSERT INTO challenge_players (challenge_id, seat, token_hash, account_id)
-    SELECT id, 2, ?, ? FROM challenges WHERE id = ? AND expires_at > ?
-    ON CONFLICT DO NOTHING
-  `).bind(tokenHash, account?.id ?? null, id, now).run();
-
+  await ensureInvitations(db);
+  const invitation = await db.prepare('SELECT recipient FROM invitations WHERE room=?').bind(id).first();
+  if (invitation && invitation.recipient !== account?.id) return error('Only the invited friend can join this game.',403);
+  await db.batch([
+    db.prepare(`INSERT INTO challenge_players (challenge_id, seat, token_hash, account_id)
+      SELECT id, 2, ?, ? FROM challenges WHERE id = ? AND expires_at > ?
+      AND NOT EXISTS (SELECT 1 FROM invitations WHERE room=? AND recipient IS NOT ?)
+      ON CONFLICT DO NOTHING`).bind(tokenHash, account?.id ?? null, id, now,id,account?.id ?? null),
+    db.prepare(`DELETE FROM invitations WHERE room=? AND EXISTS
+      (SELECT 1 FROM challenge_players WHERE challenge_id=? AND seat=2)`).bind(id,id)
+  ]);
   const room = await readRoom(db, id, now);
   if (room && !room.players.some(player => player.token_hash === tokenHash)) {
     return error('Both seats in this challenge are taken.', 409);
@@ -178,16 +236,30 @@ async function claimTitle(db, room, player, answer, now) {
   if (typeof answer !== 'string' || !answer.trim() || answer.length > 200) {
     return error('Enter a piece title of up to 200 characters.', 400);
   }
-  if (!matchesPieceTitle(piecesById.get(room.pieceId), answer)) return error('That title didn’t match. Try again while the bonus is open.', 422);
-
   const host = player.seat === 1;
-  await db.prepare(`
-    UPDATE challenge_rounds SET title_bonus_seat = ?
-    WHERE challenge_id = ? AND round_no = ? AND title_bonus_seat = 0
+  const condition = `challenge_id = ? AND round_no = ? AND title_bonus_seat = 0
       AND host_status = ? AND guest_status = ?
-      AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND expires_at > ?)
-  `).bind(player.seat, room.id, room.round, host ? 'won' : 'playing',
-    host ? 'playing' : 'won', room.id, now).run();
+      AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND expires_at > ?)`;
+  const args = [room.id,room.round,host ? 'won' : 'playing',host ? 'playing' : 'won',room.id,now];
+  const correct = matchesPieceTitle(piecesById.get(room.pieceId), answer);
+  const submission = crypto.randomUUID();
+  const insert = db.prepare(`
+    INSERT INTO title_guesses(room,round_no,seat,answers,submission)
+    SELECT challenge_id,round_no,?,json_array(?),? FROM challenge_rounds WHERE ${condition}
+    ON CONFLICT(room,round_no,seat) DO UPDATE SET submission=excluded.submission, answers=json_insert(answers,'$[#]',?)
+    WHERE json_array_length(answers) < ? RETURNING json_array_length(answers) AS used
+  `).bind(player.seat,answer.trim(),submission,...args,answer.trim(),titleLimit);
+  if (!correct) {
+    const miss = await insert.first();
+    if (!miss) return closed();
+    return error(miss.used === titleLimit ? 'No title guesses left.' : 'That title didn’t match.',422);
+  }
+  // Award the point only when this submission actually took an available slot.
+  await db.batch([insert, db.prepare(`
+    UPDATE challenge_rounds SET title_bonus_seat = ? WHERE ${condition} AND EXISTS (
+      SELECT 1 FROM title_guesses WHERE room=? AND round_no=? AND seat=? AND submission=?
+    )
+  `).bind(player.seat,...args,room.id,room.round,player.seat,submission)]);
   const latest = await readRoom(db, room.id, now);
   if (latest && latest.boards[room.round - 1].bonusSeat !== player.seat) return closed();
   return roomResponse(latest, player.token_hash);
@@ -224,6 +296,23 @@ async function chat(db, id, tokenHash, now, method, data) {
   `).bind(id, now, tokenHash).first();
   if (!player) return error('Chat is available only to players in an active challenge.', 403);
 
+  try { return await chatMessages(db,id,player,method,data); }
+  catch (err) {
+    if (!/no such table: challenge_messages/i.test(err.message)) throw err;
+    await db.prepare(`CREATE TABLE IF NOT EXISTS challenge_messages (
+    id INTEGER PRIMARY KEY,
+    challenge_id TEXT NOT NULL REFERENCES challenges (id) ON DELETE CASCADE,
+    seat INTEGER NOT NULL CHECK (seat IN (1, 2)),
+    client_id TEXT NOT NULL,
+    body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
+    UNIQUE (challenge_id, seat, client_id)
+)`).run();
+    await db.prepare(`CREATE INDEX IF NOT EXISTS challenge_messages_by_room ON challenge_messages (challenge_id, id)`).run();
+    return chatMessages(db,id,player,method,data);
+  }
+}
+
+async function chatMessages(db,id,player,method,data) {
   if (method === 'POST') {
     const body = typeof data?.body === 'string' ? data.body.trim() : '';
     if (!body || body.length > 500 || !uuid.test(data?.clientId || '')) {
@@ -269,7 +358,7 @@ async function handleChallenge({ request, env, params }) {
     const tokenHash = await hashToken(token);
     if (isCreate) {
       if (typeof data?.id !== 'string' || !uuid.test(data.id)) return error('Invalid challenge ID.', 400);
-      return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db));
+      return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db), data.friend);
     }
     if (isChat) return await chat(db, id, tokenHash, now, method, data);
     if (action === 'join') return await joinRoom(db, id, tokenHash, now, await currentAccount(request, db));
