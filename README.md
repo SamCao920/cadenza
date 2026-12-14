@@ -3,7 +3,7 @@
 A Wordle-style classical music listening and composer deduction game. Solo, Daily, and Setlist run in the browser. Friend challenges use Cloudflare Pages Functions.
 
 ## Features
-- **Conservatoire repertoire:** All modes draw from 108 curated recordings. Solo can load up to 400 more from Wikimedia Commons.
+- **Conservatoire repertoire:** All modes draw from 109 curated recordings. Solo can load up to 400 more from Wikimedia Commons.
 - **Wordle-Style Multi-Metric Deduction:** Up to 6 guesses per piece with color-coded and directional (`↑` / `↓`) feedback across **Composer**, **Birth Year** (±30 years close), **Period** (adjacent era close), and **Nationality** (same geographic region close).
 - **Real Concert Recordings & Live Visualizer:** Streams MP3/OGG concert recordings directly via the Wikimedia Commons API with a live Web Audio API spectrum visualizer, playback controls, volume/mute, optional hints, and shareable emoji result grids.
 - **Persistent Stats:** Tracks games played, win rate, streaks, and guess distribution in `localStorage`.
@@ -28,7 +28,7 @@ Then visit `http://localhost:8000`.
 **Cloudflare Pages:** Connect the repository to your Pages project. Set the production branch to `main`, the framework preset to **None**, and the build output directory to `public`. Leave the root directory blank and set this build command:
 
 ```sh
-mkdir -p public && cp index.html ./*.js public/
+mkdir -p public && cp index.html game.css ./*.js public/
 ```
 
 For friend challenges, create a D1 database called `cadenza` in Cloudflare and apply the schema from the repository root:
@@ -47,7 +47,9 @@ All recordings are streamed live from [Wikimedia Commons](https://commons.wikime
 
 ## Player accounts, friends, and standings
 
-Open **Players & leaderboards** to sign in with GitHub, send a request by Cadenza player name, or accept, decline, cancel, and remove friends. Each account keeps the name assigned on its first sign-in. The global and friends tables show up to 50 players, ranked by match wins and then draws. A completed five-round challenge counts once when both players signed in before taking their seats. Guest games, Solo, Daily, and Setlist remain available.
+Open the **player account icon** in the top-right corner to sign in with GitHub or a Cadenza account, send a request by Cadenza player name, or accept, decline, cancel, and remove friends. Each account keeps the name assigned on its first sign-in. The global and friends tables show up to 50 players, ranked by match wins and then draws. A completed five-round challenge counts once when both players signed in before taking their seats. Guest games, Solo, Daily, and Setlist remain available.
+
+For a separate Cadenza account, choose **Create account**, pick a name and save the generated private code. Use the same name and code on another device. The server keeps a hash of the code and creates the player_codes table on first registration. Lost codes cannot be recovered.
 
 Apply the account migration to the D1 database bound to the deployment:
 

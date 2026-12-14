@@ -54,6 +54,48 @@ async function login(request, env, url, callback) {
   return redirect(home, [clear, cookie('__Host-cadenza',token,30*86400)]);
 }
 
+// Local accounts use negative IDs so GitHub identities stay independent.
+async function localLogin(db, route, data) {
+  const handle = typeof data?.handle === 'string' ? data.handle.trim() : '';
+  if (!/^[a-z0-9_-]{3,24}$/i.test(handle)) return fail('Use 3–24 letters, numbers, hyphens or underscores.', 400);
+  const registering = route === 'register';
+  const code = registering ? crypto.randomUUID() : data.code;
+  if (typeof code !== 'string' || code.length > 80) return fail('Check your name and sign-in code.', 401);
+  const hash = await digest('cadenza-code:' + code.trim().toLowerCase());
+  const statements = [];
+  let id;
+  if (registering) {
+    // Create the optional table on first registration for existing D1 installations.
+    await db.prepare(`CREATE TABLE IF NOT EXISTS player_codes (
+      account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      digest TEXT NOT NULL UNIQUE
+    )`).run();
+    id = -parseInt(crypto.randomUUID().replaceAll('-', '').slice(0, 13), 16);
+    statements.push(db.prepare('INSERT INTO accounts(id,handle) VALUES(?,?)').bind(id,handle),
+      db.prepare('INSERT INTO player_codes(account_id,digest) VALUES(?,?)').bind(id,hash));
+  } else {
+    const account = await db.prepare('SELECT id FROM accounts WHERE handle=? AND id<0').bind(handle).first();
+    if (!account || !await db.prepare('SELECT 1 FROM player_codes WHERE account_id=? AND digest=?').bind(account.id,hash).first()) {
+      return fail('Check your name and sign-in code.', 401);
+    }
+    id = account.id;
+  }
+  const token = crypto.randomUUID() + crypto.randomUUID();
+  statements.push(db.prepare('DELETE FROM sessions WHERE expires<=?').bind(Date.now()),
+    db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await digest(token),id,Date.now()+30*day));
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    if (registering && /UNIQUE constraint failed: accounts.handle/i.test(error.message)) {
+      return fail('That name is taken. Choose another.',409);
+    }
+    throw error;
+  }
+  const response = json(registering ? { code } : {});
+  response.headers.append('Set-Cookie',cookie('__Host-cadenza',token,30*86400));
+  return response;
+}
+
 async function friends(db, me) {
   const {results} = await db.prepare(`SELECT a.handle, f.accepted, f.sender=? AS outgoing
     FROM friendships f JOIN accounts a ON a.id=CASE WHEN low=? THEN high ELSE low END
@@ -108,6 +150,12 @@ export async function onRequest({request,env,params}) {
       const onlyFriends = url.searchParams.get('scope') === 'friends';
       if (onlyFriends && !user) return fail('Sign in to view friends.',401);
       return json({rows:await standings(db,user?.id,onlyFriends)});
+    }
+    if (post && ['register','code'].includes(route)) {
+      if (user) return fail('Sign out before switching accounts.',409);
+      let data;
+      try { data = await request.json(); } catch { return fail('Invalid request.',400); }
+      return await localLogin(db,route,data);
     }
     if (!post || !['logout','friends'].includes(route)) return fail('Unknown route.',404);
     if (!user) return fail('Sign in first.',401);

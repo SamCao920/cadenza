@@ -56,10 +56,16 @@ test('accounts, mutual friendships and durable ranked match results', async () =
   const id=crypto.randomUUID(), host=crypto.randomUUID(), guest=crypto.randomUUID();
   assert.equal((await call(challenge,'create',{token:host,cookie:session,data:{id}})).status,200);
   assert.equal((await call(challenge,id+'/join',{token:guest,cookie:bob,method:'POST'})).status,200);
+  sql.prepare("UPDATE challenge_rounds SET piece_id='q109' WHERE challenge_id=? AND round_no=1").run(id);
   for (let round=1;round<=5;round++) {
     const pieceId=(await (await call(challenge,id,{token:host})).json()).pieceId;
     const composerId=globalThis.CadenzaCatalog.CURATED_PIECES.find(p=>p.id===pieceId).composerId;
     await call(challenge,id+'/guess',{token:host,data:{round,turn:1,composerId}});
+    if (round === 1) {
+      const title = guess => call(challenge,id+'/title',{token:host,data:{round,title:guess}});
+      assert.equal((await title('Symphony No. 8')).status,422);
+      assert.equal((await (await title('Symphony No. 9')).json()).titleBonus,'earned');
+    }
     const result=await (await call(challenge,id+'/forfeit',{token:guest,data:{round}})).json();
     if (round<5) await call(challenge,id+'/next',{token:guest,data:{round}});
     else assert.equal(result.result,'loss');
@@ -84,5 +90,26 @@ test('accounts, mutual friendships and durable ranked match results', async () =
   assert.equal((await call(account,'logout',{cookie:session,data:{},requestOrigin:'https://elsewhere.example'})).status,403);
   await call(account,'logout',{cookie:session,data:{}});
   assert.equal((await profile(session)).handle,null);
+  delete env.GITHUB_CLIENT_ID;
+  delete env.GITHUB_CLIENT_SECRET;
+  const handle = 'Clara';
+  const registration = await call(account,'register',{data:{handle}});
+  assert.equal(registration.status,200);
+  const {code} = await registration.json();
+  const cookie = registration.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await profile(cookie)).handle,handle);
+  assert.equal((await call(account,'register',{data:{handle:'clara'}})).status,409);
+  assert.equal((await call(account,'register',{data:{handle:'Alice'}})).status,409);
+  await call(account,'logout',{cookie,data:{}});
+  assert.equal((await profile(cookie)).handle,null);
+  assert.equal((await call(account,'code',{data:{handle,code:'incorrect'}})).status,401);
+  assert.equal((await call(account,'code',{data:{handle:'Alice',code}})).status,401);
+  const again = await call(account,'code',{data:{handle:'clara',code}});
+  assert.equal(again.status,200);
+  const signedIn = again.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await profile(signedIn)).handle,handle);
+  assert.equal((await friend(signedIn,'request','Bob')).status,200);
+  assert.equal((await friend(bob,'accept',handle)).status,200);
+  assert.equal((await profile(signedIn)).friends[0].accepted,1);
   sql.close();
 });
