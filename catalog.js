@@ -179,7 +179,8 @@
     ["q105", "bartok", "Romanian Folk Dances (Nos. 2, 5 and 6)", "1917 arrangement", "Dance Suite", "String Orchestra", "Advent Chamber Orchestra", "This performance opens with the sash dance, the second dance in the suite.", "File:Bartok - Romanian Folk Dances.ogg"],
     ["q106", "holst", "Jupiter, the Bringer of Jollity (The Planets)", "1914–16", "Orchestral Suite", "Concert Band", "US Air Force Heritage of America Band", "This band transcription gives the opening string figures to the winds.", "File:Holst The Planets Jupiter.ogg"],
     ["q107", "pizzetti", "Messa di Requiem (Requiem aeternum)", "1922", "Requiem", "Unaccompanied Choir", "The Tudor Consort", "The opening prayer for eternal rest is scored for voices alone.", "File:The Tudor Consort - 07 - Pizzetti - Requiem aeternum - Messa di Requiem.ogg"],
-    ["q108", "holst", "First Suite in E-flat (III. March)", "1909", "E-flat major", "Military Band", "United States Marine Band", "The finale sets a brass march against a more flowing tune, then brings the two together.", "File:Holst First Suite March.ogg"]
+    ["q108", "holst", "First Suite in E-flat (III. March)", "1909", "E-flat major", "Military Band", "United States Marine Band", "The finale sets a brass march against a more flowing tune, then brings the two together.", "File:Holst First Suite March.ogg"],
+    ["q109", "dvorak", 'Symphony No. 9 in E minor "From the New World", Op. 95 (II. Largo)', "1893", "E minor", "Orchestra", "Musopen", "A brass chorale introduces the English horn melody of the slow movement.", "File:Antonin Dvorak - symphony no. 9 in e minor 'from the new world', op. 95 - ii. largo.ogg"]
   ];
 
   // Note: Additional composers (Scriabin, Rachmaninoff, Ravel, Enescu, Prokofiev, Honegger, Debussy, Satie)

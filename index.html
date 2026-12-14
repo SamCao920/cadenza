@@ -98,57 +98,128 @@
     #completed-rounds td, #completed-rounds th { border-color: #dcd6c9; }
     .match-final th { color: var(--accent); }
     .match-actions button { margin-top: 1.4rem; padding: .6rem .9rem; background: #fff8e8; color: #22201c; font-weight: 600; }
+    #piece-counter { display:inline-block; margin-top:.4rem; }
+    #account-button { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:#324f44; color:#fffaf0; border:2px solid #faf7ee; box-shadow:0 0 0 1px #a8b3a6; font:600 1.12rem Georgia,serif; }
+    #account-button:hover { background:#243e34; }
+    #players { position:fixed; inset:0; margin:auto; width:min(27rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; padding:0; color:#292820; background:#fffcf5; border:1px solid #ccc5b7; border-radius:12px; box-shadow:0 14px 50px #27241926; font-size:.9rem; }
+    @media(min-width:600px) { #players { inset:5rem max(1rem,calc((100vw - 740px)/2 + 20px)) auto auto; margin:0; max-height:calc(100dvh - 6rem); } }
+    #players::backdrop { background:#29282018; }
+    .account-head { display:flex; justify-content:space-between; align-items:flex-start; padding:18px 20px 12px; background:#edf0e8; }
+    .account-head h2 { font:1.5rem Georgia,serif; }
+    #player-name { color:#4c6053; overflow-wrap:anywhere; }
+    .account-close { width:32px; height:32px; font-size:1.4rem; }
+    #player-controls { padding:0 20px 16px; }
+    .account-actions { margin:0 -20px 14px; padding:0 20px 12px; background:#edf0e8; }
+    .account-actions :is(a,button), #players-refresh, #friends-list button { text-decoration:underline; text-underline-offset:3px; }
+    .player-views { display:flex; gap:4px; padding:3px; background:#eeebe3; border-radius:7px; margin:8px 0 16px; }
+    .player-views button { flex:1; padding:6px; border-radius:5px; }
+    .player-views button[aria-pressed=true] { background:#fffcf5; box-shadow:0 1px 3px #25231829; font-weight:600; }
+    .ranking-head, #friend-form div, #players footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .ranking-head h3, #friend-form label { font:1.1rem Georgia,serif; }
+    #ranking-scope, #friend-name { border:1px solid #cfc9bc; background:#fffdf8; padding:5px 8px; border-radius:5px; }
+    #friend-form div { margin:.5rem 0; } #friend-name { min-width:0; flex:1; }
+    #friend-form button { padding:6px 9px; border-radius:5px; background:#324f44; color:white; }
+    .standings { width:100%; margin-top:12px; font-size:.82rem; font-variant-numeric:tabular-nums; }
+    .standings :is(th,td) { text-align:right; padding:6px 3px; border-bottom:1px solid #e3dfd4; }
+    .standings :is(th,td):nth-child(-n+2) { text-align:left; } .standings td:nth-child(2) { overflow-wrap:anywhere; }
+    #ranking-empty { text-align:center; padding:12px; } #ranking-empty:empty { display:none; }
+    .account-note, #players footer { font-size:.8rem; color:#625f54; }
+    #friends-list li { padding:6px 0; overflow-wrap:anywhere; }
+    #players footer { border-top:1px solid #ded9cb; margin-top:14px; padding-top:10px; }
+    #players-status { color:#83403a; }
+    #local-login, #save-code { margin-bottom:16px; }
+    #local-login input, #save-code input { display:block; width:100%; background:white; padding:8px; border:1px solid var(--rule); border-radius:5px; margin:4px 0 10px; font-size:16px; }
+    #local-submit { background:#324f44; color:white; border-radius:5px; padding:8px 14px; margin-right:12px; }
+    #local-switch, #save-code button { text-decoration:underline; text-underline-offset:3px; }
+    #save-code input { font:13px monospace; }
+    #players [hidden] { display:none !important; }
+    #players-status:not(:empty) { padding:8px 0; }
+    @media(max-width:420px) {
+      #player-controls { padding-inline:12px; }
+      .account-actions { margin-inline:-12px; padding-inline:12px; }
+      .standings { font-size:.75rem; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
   <!-- Minimalist Editorial Masthead -->
   <header class="w-full max-w-[740px] mx-auto px-5 pt-7 pb-4 border-b border-[#DCD6C9]">
-    <div class="flex items-baseline justify-between gap-4">
+    <div class="flex items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 class="font-serif-display text-2xl sm:text-[28px] tracking-tight text-[#22201C] leading-none">
           Cadenza
         </h1>
+        <span id="piece-counter" class="font-mono text-[11px] text-[#78756E] tabular-nums">Question 1</span>
         <p id="archive-subtitle" class="text-xs text-[#78756E] mt-1.5 font-serif-display italic">
-          Up to 508 deep-cut classical recordings · identify the composer in six guesses
+          Up to 509 deep-cut classical recordings · identify the composer in six guesses
         </p>
       </div>
 
       <nav class="flex items-center gap-4 text-xs text-[#57534E] shrink-0">
-        <span id="piece-counter" class="font-mono text-[11px] text-[#78756E] tabular-nums">Question 1</span>
+
         <button id="btn-stats" type="button" class="hover:text-[#8C4A47] underline-offset-4 hover:underline transition">Stats</button>
         <button id="btn-help" type="button" class="hover:text-[#8C4A47] underline-offset-4 hover:underline transition">Guide</button>
+        <button id="account-button" type="button" popovertarget="players" aria-label="Open player account" title="Player account">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
+          </svg><span id="account-initial" aria-hidden="true" hidden></span>
+        </button>
       </nav>
     </div>
   </header>
 
-  <details id="players" class="w-full max-w-[740px] mx-auto px-5 mt-3 text-sm">
-    <summary class="cursor-pointer font-medium">Players &amp; leaderboards</summary>
-    <div class="mt-3 space-y-4 border-b border-[#DCD6C9] pb-4">
-      <div class="flex items-center gap-4">
-        <span id="player-name"></span>
-        <a id="player-login" hidden class="underline">Sign in with GitHub</a>
-        <button id="player-logout" hidden type="button" class="underline">Sign out</button>
+  <section id="players" popover aria-labelledby="account-heading">
+    <header class="account-head">
+      <div><h2 id="account-heading">Player account</h2><p id="player-name"></p></div>
+      <button class="account-close" popovertarget="players" popovertargetaction="hide" aria-label="Close player account">×</button>
+    </header>
+    <div id="player-controls">
+      <div class="account-actions">
+        <a id="player-login" hidden>Sign in with GitHub</a>
+        <button id="player-logout" hidden type="button">Sign out</button>
       </div>
-      <section id="friends-panel" hidden aria-labelledby="friends-heading">
-        <h2 id="friends-heading" class="font-medium">Friends</h2>
-        <form id="friend-form" class="my-2 flex flex-wrap gap-2">
-          <input id="friend-name" required maxlength="80" aria-label="Cadenza player name" placeholder="Cadenza player name" class="border px-2 py-1">
-          <button type="submit" class="underline">Send friend request</button>
-        </form>
-        <ul id="friends-list" class="space-y-1"></ul>
-      </section>
-      <section aria-labelledby="leaderboard-heading">
-        <h2 id="leaderboard-heading" class="font-medium">Match leaderboard</h2>
-        <label>Players <select id="ranking-scope"><option value="global">Everyone</option><option value="friends" disabled>Friends and me</option></select></label>
-        <p class="my-1 text-xs">Sign in before creating or joining. Completed matches between two accounts rank by wins, then draws.</p>
-        <table class="round-table"><thead><tr><th>Rank</th><th>Player</th><th>Wins</th><th>Draws</th><th>Played</th></tr></thead><tbody id="ranking-rows"></tbody></table>
-        <p id="ranking-empty"></p>
-      </section>
-      <button type="button" id="players-refresh" class="underline">Refresh</button>
       <p id="players-status" role="status"></p>
+      <form id="local-login" hidden>
+        <label for="local-name">Cadenza username</label>
+        <input id="local-name" autocomplete="username" required minlength="3" maxlength="24" autocapitalize="none" spellcheck="false">
+        <label id="code-label">Private sign-in code
+          <input id="local-code" type="password" autocomplete="current-password" maxlength="80" required>
+        </label>
+        <p id="register-note" class="account-note mb-3" hidden>Choose a new username. Save the private code you receive to sign in on any device.</p>
+        <button id="local-submit" type="submit">Sign in</button>
+        <button id="local-switch" type="button">Create account</button>
+      </form>
+      <section id="save-code" hidden>
+        <label for="new-code">Save your private sign-in code</label>
+        <input id="new-code" readonly autocomplete="off">
+        <p class="account-note">Keep it in your password manager. Once dismissed, this code cannot be recovered.</p>
+        <button id="copy-code" type="button">Copy code</button>
+        <button id="dismiss-code" class="ml-3" type="button">I’ve saved it</button>
+      </section>
+      <div class="player-views" role="group" aria-label="Player views">
+        <button id="rankings-view" type="button" aria-controls="ranking-panel" aria-pressed="true">Leaderboard</button>
+        <button id="friends-view" type="button" aria-controls="friends-panel" aria-pressed="false" hidden>Friends</button>
+      </div>
+      <section id="friends-panel" hidden aria-label="Friends">
+        <form id="friend-form">
+          <label for="friend-name">Add a friend</label>
+          <div><input id="friend-name" required maxlength="80" placeholder="Cadenza player name">
+          <button type="submit">Send request</button></div>
+        </form>
+        <ul id="friends-list"></ul>
+        <p id="friends-empty" class="account-note" hidden>No friends or requests yet.</p>
+      </section>
+      <section id="ranking-panel" aria-label="Leaderboard">
+        <div class="ranking-head"><h3>Match standings</h3>
+        <select id="ranking-scope" aria-label="Leaderboard players"><option value="global">Everyone</option><option value="friends" disabled>Friends and me</option></select></div>
+        <table class="standings"><thead><tr><th>Rank</th><th>Player</th><th>Wins</th><th>Draws</th><th>Played</th></tr></thead><tbody id="ranking-rows"></tbody></table>
+        <p id="ranking-empty"></p>
+        <p class="account-note">Matches between signed-in players count. Wins rank first, then draws.</p>
+      </section>
+      <footer><button type="button" id="players-refresh">Refresh</button></footer>
     </div>
-  </details>
-  <script defer src="players.js"></script>
+  </section>
+  <script defer src="players.js?v=profile-code"></script>
 
   <!-- Main Single-Column Reading & Listening Flow -->
   <main class="w-full max-w-[740px] mx-auto px-5 py-6 flex-1 flex flex-col gap-6">
@@ -360,7 +431,7 @@
           <p><strong>Arrows (↑ / ↓):</strong> On Birth Year and Period, <strong>↑</strong> means later and <strong>↓</strong> means earlier.</p>
         </div>
         <p class="text-xs text-[#78756E] font-serif-display italic">
-          Conservatoire Repertoire starts with 108 curated recordings. Solo can load up to 400 more from Wikimedia Commons.
+          Conservatoire Repertoire starts with 109 curated recordings. Solo can load up to 400 more from Wikimedia Commons.
         </p>
       </div>
     </div>

@@ -44,7 +44,7 @@
       return 'q' + String(slot).padStart(3, '0');
     }
     // One Baroque day per six-day block. Vary its position, then walk each
-    // pool without repeats (37 is coprime to both pool sizes, 28 and 80).
+    // pool without repeats (37 is coprime to both pool sizes, 28 and 81).
     const offset = day - Date.UTC(2026, 11, 6) / dayMs;
     const block = Math.floor(offset / 6);
     const position = offset % 6;
