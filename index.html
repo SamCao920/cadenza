@@ -136,7 +136,7 @@
       .standings { font-size:.75rem; }
     }
   </style>
-  <link rel="stylesheet" href="game.css?v=refined-2">
+  <link rel="stylesheet" href="game.css?v=round-review-1">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
   <header class="masthead">
@@ -223,7 +223,7 @@
       <footer hidden><button type="button" id="players-refresh">Refresh</button></footer>
     </div>
   </section>
-  <script defer src="players.js?v=refined-2"></script>
+  <script defer src="players.js?v=round-review-1"></script>
 
   <!-- Main Single-Column Reading & Listening Flow -->
   <main class="flex-1 flex flex-col">
@@ -258,7 +258,7 @@
       <p id="challenge-error" role="status" class="mt-1 empty:hidden text-[#8C4A47]"></p>
       <p id="opponent-guesses" class="mt-2" aria-live="polite" hidden></p>
       <details id="challenge-chat" hidden class="mt-3">
-        <summary class="cursor-pointer font-medium">Match chat</summary>
+        <summary class="cursor-pointer font-medium">Match chat <span id="chat-unread" aria-live="polite"></span></summary>
         <div id="chat-log" role="log" aria-label="Latest chat messages" class="mt-2 max-h-40 overflow-y-auto space-y-1 break-words"></div>
         <form id="chat-form" class="mt-2 flex gap-2">
           <input id="chat-input" maxlength="500" required autocomplete="off" aria-label="Message to your opponent" placeholder="Message your opponent" class="min-w-0 flex-1 border border-[#DCD6C9] bg-transparent px-2 py-1">
@@ -283,15 +283,17 @@
     <section id="match-final" class="match-final" aria-labelledby="match-title" hidden>
       <h2 id="match-title" tabindex="-1"></h2>
       <p id="match-score" class="scoreline"></p>
+      <p id="rematch-status" role="status"></p>
+      <div class="match-actions flex flex-wrap gap-x-3">
+        <button type="button" id="match-rematch">Rematch</button>
+        <button id="match-again" type="button">New challenge</button>
+        <button id="match-copy" type="button">Copy score</button>
+      </div>
       <table class="round-table" aria-label="Final scorecard, guesses per player">
         <thead><tr><th>Recording</th><th>You</th><th>Opponent</th><th>Result</th></tr></thead>
         <tbody id="match-history"></tbody>
       </table>
       <p id="replay-status" role="status" class="mt-2 empty:hidden text-sm"></p>
-      <div class="match-actions flex flex-wrap gap-x-3">
-        <button id="match-again" type="button">New challenge</button>
-        <button id="match-copy" type="button">Copy score</button>
-      </div>
     </section>
     <section data-game-screen aria-label="Audio Excerpt">
       <div class="player">
@@ -427,7 +429,7 @@
       </div>
       <div class="space-y-3.5 text-xs sm:text-sm text-[#3D3B35] leading-relaxed">
         <p>Name the <strong>composer</strong> in six guesses.</p>
-        <p><strong>Friend challenges.</strong> Play five rounds on one invite. The player who solves in fewer guesses earns a point. Tied composer guesses earn no round point. Solve the composer first to get three guesses at the title. Name it before your opponent finishes to earn a bonus point. Your opponent sees incorrect composer guesses during play and your full list of guesses after the round. Once both players finish, either can start the next round. The higher score wins the match.</p>
+        <p><strong>Friend challenges.</strong> Play five rounds on one invite. The player who solves in fewer guesses earns a point. Tied composer guesses earn no round point. Solve the composer first to get three guesses at the title. Name it before your opponent finishes to earn a bonus point. Solve the composer to see your opponent’s composer guesses. Their title guesses stay hidden until the round ends. Once both players finish, either can start the next round. The higher score wins. Choose Rematch to play again if both players agree.</p>
         <div class="border-l-2 border-[#DCD6C9] pl-3 space-y-2 text-xs">
           <p><strong class="text-[#2E5E4E]">Exact (Green):</strong> Matches the mystery composer on that metric.</p>
           <p><strong class="text-[#B58D54]">Close (Ochre):</strong> Birth Year within <strong>±30 years</strong>; adjacent <strong>Period</strong> (Renaissance → Baroque → Classical → Early Romantic → Late Romantic → 20th Century); or same <strong>Geographic Region</strong>.</p>
@@ -457,7 +459,7 @@
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
-  <script src="challenge.js?v=refined-2"></script>
+  <script src="challenge.js?v=round-review-1"></script>
   <script>
     (function () {
       'use strict';

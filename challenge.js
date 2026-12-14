@@ -88,12 +88,25 @@
     const chatSend = document.getElementById('chat-send');
     const chatStatus = document.getElementById('chat-status');
     let chatSession = null;
+    const unread = document.getElementById('chat-unread');
+    function markRead(session) {
+      session.unread = 0;
+      unread.textContent = '';
+      try { localStorage.setItem(session.readKey,String(session.last)); } catch {}
+    }
 
     function renderChat() {
       const roomId = room?.id;
       chatPanel.hidden = !roomId;
       if (roomId === chatSession?.id) return;
-      chatSession = roomId ? { id: roomId, last: 0 } : null;
+      chatSession = null;
+      unread.textContent = '';
+      if (roomId) {
+        const readKey = 'cadenza_chat_read_' + roomId;
+        let seen = 0;
+        try { seen = Number(localStorage.getItem(readKey)) || 0; } catch {}
+        chatSession = {id:roomId, last:0, unread:0, seen, readKey};
+      }
       chatPanel.open = false;
       chatLog.replaceChildren();
       chatInput.value = chatStatus.textContent = '';
@@ -102,7 +115,7 @@
 
     async function updateChat(send = false) {
       const session = chatSession;
-      if (!session || !chatPanel.open || document.hidden) return;
+      if (!session || document.hidden || (send && !chatPanel.open)) return;
       const body = chatInput.value.trim();
       if (send ? (!body || session.sending) : session.reading) return;
       const flag = send ? 'sending' : 'reading';
@@ -128,9 +141,12 @@
           label.textContent = message.mine ? 'You' : 'Opponent';
           row.append(label, message.body);
           chatLog.append(row);
+          if (!message.mine && message.id > session.seen) session.unread++;
           session.last = message.id;
           if (chatLog.childElementCount > 50) chatLog.firstElementChild.remove();
         }
+        if (chatPanel.open) markRead(session);
+        else if (session.unread) unread.textContent = session.unread + ' new';
         if (atBottom || send) chatLog.scrollTop = chatLog.scrollHeight;
         if (send || !session.pending) chatStatus.textContent = session.last ? '' : 'No messages yet.';
       } catch (problem) {
@@ -141,7 +157,13 @@
       }
     }
 
-    chatPanel.addEventListener('toggle', () => updateChat());
+    chatPanel.addEventListener('toggle', () => {
+      if (chatPanel.open && chatSession) {
+        markRead(chatSession);
+        chatLog.scrollTop = chatLog.scrollHeight;
+        updateChat();
+      }
+    });
     document.getElementById('chat-form').addEventListener('submit', event => {
       event.preventDefault();
       updateChat(true);
@@ -264,9 +286,18 @@
           recording.appendChild(work);
           const guesses = document.createElement('details');
           const summary = document.createElement('summary');
-          summary.textContent = 'Opponent’s guesses';
-          guesses.append(summary, r.opponentGuesses?.join(', ') || 'No composer guesses.');
-          if (r.opponentTitles?.length) guesses.append(document.createElement('br'), 'Titles: ' + r.opponentTitles.join(' · '));
+          summary.textContent = r.opponentGuesses ? 'Compare guesses' : 'Your guesses';
+          guesses.append(summary);
+          function addList(label, composers, titles) {
+            const line = document.createElement('p');
+            const name = document.createElement('strong');
+            name.textContent = label;
+            line.append(name, ' ', composers?.join(', ') || 'No composer guesses.');
+            if (titles?.length) line.append(document.createElement('br'), 'Titles: ' + titles.join(' · '));
+            guesses.append(line);
+          }
+          addList('You', r.myGuesses, r.myTitles);
+          if (r.opponentGuesses) addList('Opponent', r.opponentGuesses, r.opponentTitles);
           recording.appendChild(guesses);
           if (allowReplay) {
             const button = document.createElement('button');
@@ -286,7 +317,58 @@
       });
     }
 
+    const rematch = document.getElementById('match-rematch');
+    const rematchStatus = document.getElementById('rematch-status');
+    let rematchState = {};
+    let pollingRematch = false;
+
+    function displayRematch(state) {
+      rematchState = state;
+      rematch.textContent = state.nextRoom ? 'Open rematch' : state.voted ? 'Cancel request'
+        : state.invited ? 'Accept rematch' : 'Rematch';
+      rematchStatus.textContent = state.nextRoom ? 'Your rematch is ready.'
+        : state.voted ? 'Waiting for your opponent to accept.'
+        : state.invited ? 'Your opponent wants a rematch.' : '';
+    }
+
+    async function openRematch(target) {
+      const freshToken = tokenFor('rematch_' + id);
+      if (!freshToken) throw new Error('Open the rematch on the device where you accepted it.');
+      const game = await request(target,freshToken);
+      tokens.set(target,freshToken);
+      try { localStorage.setItem(storagePrefix + target,freshToken); } catch {}
+      history.replaceState(null,'',urlFor(target));
+      accept(game);
+    }
+
+    async function checkRematch() {
+      if (!room?.result || busy || document.hidden || pollingRematch || rematchState.nextRoom) return;
+      const version = revision;
+      pollingRematch = true;
+      try {
+        const state = await request(id + '/rematch',tokenFor(id));
+        if (revision !== version || !room?.result) return;
+        const waiting = rematchState.voted;
+        displayRematch(state);
+        if (state.nextRoom && waiting) await act(() => openRematch(state.nextRoom));
+      } catch {
+        if (revision === version) rematchStatus.textContent = 'Couldn’t check for a rematch. Retrying…';
+      } finally { pollingRematch = false; }
+    }
+    window.setInterval(checkRematch,5000);
+    document.addEventListener('visibilitychange',checkRematch);
+    rematch.addEventListener('click', () => act(async () => {
+      if (!room?.result) return;
+      if (rematchState.nextRoom) return openRematch(rematchState.nextRoom);
+      const data = rematchState.voted ? {cancel:true} : {token:tokenFor('rematch_' + id,true)};
+      const state = await request(id + '/rematch',tokenFor(id),'POST',data);
+      displayRematch(state);
+      if (state.nextRoom) await openRematch(state.nextRoom);
+    }));
+
     function renderFinal() {
+      displayRematch({});
+      checkRematch();
       const { result, tally } = room;
       final.dataset.result = result;
       title.textContent = {win:'You won', loss:'Your opponent won', draw:'Match drawn'}[result];
@@ -309,7 +391,7 @@
       leave.hidden = !id;
       next.hidden = !room?.roundResult || isFinal;
       next.textContent = next.hidden ? 'Next round' : 'Start round ' + (room.round + 1);
-      again.disabled = next.disabled = create.disabled = join.disabled = leave.disabled = busy;
+      rematch.disabled = again.disabled = next.disabled = create.disabled = join.disabled = leave.disabled = busy;
       bonus.hidden = room?.titleBonus !== 'open';
       submitTitle.disabled = busy;
       document.getElementById('title-remaining').textContent = bonus.hidden ? '' :
@@ -325,8 +407,8 @@
       if (!share.hidden) invite.value = urlFor(id).href;
       status.textContent = summary();
       const guesses = document.getElementById('opponent-guesses');
-      const names = room?.opponent?.guesses || [];
-      const titles = room?.roundResult ? room.history.at(-1)?.opponentTitles : null;
+      const names = room?.you.status === 'won' ? room.opponent?.guesses || [] : [];
+      const titles = room?.you.status === 'won' && room.roundResult ? room.history.at(-1)?.opponentTitles : null;
       guesses.hidden = !names.length && !titles?.length;
       const line = 'Opponent’s guesses: ' + names.join(', ') + (titles?.length ? ' · Titles: ' + titles.join(' · ') : '');
       if (guesses.textContent !== line) guesses.textContent = line;

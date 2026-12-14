@@ -131,9 +131,15 @@ async function settings(db, request, user, data) {
 }
 
 async function friends(db, me) {
-  const {results} = await db.prepare(`SELECT a.handle, f.accepted, f.sender=? AS outgoing
+  const {results} = await db.prepare(`WITH games AS (
+      SELECT CASE WHEN host=? THEN guest ELSE host END AS rival, winner
+      FROM ranked_matches WHERE host=? OR guest=?
+    )
+    SELECT a.handle, f.accepted, f.sender=? AS outgoing, count(g.rival) AS played,
+      sum(g.winner IS ?) AS wins, count(g.rival)-count(g.winner) AS draws
     FROM friendships f JOIN accounts a ON a.id=CASE WHEN low=? THEN high ELSE low END
-    WHERE low=? OR high=? ORDER BY accepted, a.handle`).bind(me,me,me,me).all();
+    LEFT JOIN games g ON g.rival=a.id AND f.accepted=1
+    WHERE low=? OR high=? GROUP BY a.id ORDER BY accepted, a.handle`).bind(me,me,me,me,me,me,me,me).all();
   return results;
 }
 
