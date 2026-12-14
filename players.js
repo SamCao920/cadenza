@@ -75,6 +75,11 @@
           : friend.outgoing ? 'Request sent' : 'Friend request';
         identity.append(note);
       }
+      if (friend.accepted && Number.isInteger(friend.rating)) {
+        const rating = document.createElement('small');
+        rating.textContent = friend.rating + ' Elo';
+        identity.append(rating);
+      }
       if (friend.played) {
         const record = document.createElement('small');
         const losses = friend.played - friend.wins - friend.draws;
@@ -126,7 +131,11 @@
     table.replaceChildren();
     for (const player of rows) {
       const row = table.insertRow();
-      for (const field of ['place','handle','wins','draws','played']) row.insertCell().textContent = player[field];
+      row.classList.toggle('my-standing', player.handle === owner);
+      const losses = player.played - player.wins - player.draws;
+      for (const value of [player.place,player.handle,player.rating,player.wins,player.draws,losses,player.played]) {
+        row.insertCell().textContent = value;
+      }
     }
     byId('ranking-empty').textContent = rows.length ? '' : 'No ranked matches yet.';
   }
@@ -148,6 +157,9 @@
   async function updateProfile() {
     const profile = await api('profile');
     byId('account-heading').textContent = profile.handle || 'Player account';
+    const rating = byId('account-elo');
+    rating.hidden = !Number.isInteger(profile.rating);
+    rating.textContent = rating.hidden ? '' : profile.rating + ' Elo';
     byId('login-view').hidden = Boolean(profile.handle);
     byId('create-link').hidden = new URL(location.href).searchParams.has('challenge');
     owner = profile.handle || '';

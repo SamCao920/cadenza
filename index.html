@@ -136,7 +136,7 @@
       .standings { font-size:.75rem; }
     }
   </style>
-  <link rel="stylesheet" href="game.css?v=round-review-1">
+  <link rel="stylesheet" href="game.css?v=elo-1">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
   <header class="masthead">
@@ -154,7 +154,7 @@
 
   <section id="players" popover aria-labelledby="account-heading">
     <header class="account-head">
-      <h2 id="account-heading">Player account</h2>
+      <div><h2 id="account-heading">Player account</h2><p id="account-elo" hidden></p></div>
       <button class="account-close" popovertarget="players" popovertargetaction="hide" aria-label="Close player account">×</button>
     </header>
     <div id="player-controls">
@@ -216,14 +216,18 @@
       <section id="ranking-panel" hidden aria-label="Leaderboard">
         <div class="ranking-head"><h3>Match standings</h3>
         <select id="ranking-scope" aria-label="Leaderboard players"><option value="global">Everyone</option><option value="friends" disabled>Friends and me</option></select></div>
-        <table class="standings"><thead><tr><th>Rank</th><th>Player</th><th>Wins</th><th>Draws</th><th>Played</th></tr></thead><tbody id="ranking-rows"></tbody></table>
+        <table class="standings"><thead><tr><th>Rank</th><th>Player</th><th>Elo</th><th><abbr title="Wins">W</abbr></th><th><abbr title="Draws">D</abbr></th><th><abbr title="Losses">L</abbr></th><th>Played</th></tr></thead><tbody id="ranking-rows"></tbody></table>
         <p id="ranking-empty"></p>
-        <p class="account-note">Matches between signed-in players count. Wins rank first, then draws.</p>
+        <details class="account-note" id="elo-guide">
+          <summary>How Elo works</summary>
+          <p>Everyone starts at 1,200. Complete a five-round match with both players signed in to appear here.</p>
+          <p>Beat an equally rated player to gain 16 points. Beating a stronger player earns more. A draw favors the lower-rated player. Only the final result counts.</p>
+        </details>
       </section>
       <footer hidden><button type="button" id="players-refresh">Refresh</button></footer>
     </div>
   </section>
-  <script defer src="players.js?v=round-review-1"></script>
+  <script defer src="players.js?v=elo-1"></script>
 
   <!-- Main Single-Column Reading & Listening Flow -->
   <main class="flex-1 flex flex-col">
@@ -234,7 +238,9 @@
           <button type="button" data-game-mode="daily" aria-pressed="false" class="border-b border-transparent py-1 font-medium hover:text-[#8C4A47]">Daily</button>
           <button type="button" data-game-mode="setlist" aria-pressed="false" class="border-b border-transparent py-1 font-medium hover:text-[#8C4A47]">Setlist</button>
         </div>
-        <h2 id="challenge-heading" hidden class="font-serif-display text-base text-[#22201C]">Challenge</h2>
+        <div id="round-heading" hidden><h2 id="challenge-heading" class="font-serif-display text-base text-[#22201C]">Challenge</h2>
+          <span id="match-type"></span>
+        </div>
         <div class="flex flex-wrap items-center gap-3">
           <button id="challenge-create" type="button" class="font-medium text-[#8C4A47] hover:underline underline-offset-4 disabled:opacity-35">Challenge a friend</button>
           <button id="challenge-join" type="button" hidden class="font-medium text-[#8C4A47] hover:underline underline-offset-4 disabled:opacity-35">Join challenge</button>
@@ -283,6 +289,7 @@
     <section id="match-final" class="match-final" aria-labelledby="match-title" hidden>
       <h2 id="match-title" tabindex="-1"></h2>
       <p id="match-score" class="scoreline"></p>
+      <p id="match-elo"></p>
       <p id="rematch-status" role="status"></p>
       <div class="match-actions flex flex-wrap gap-x-3">
         <button type="button" id="match-rematch">Rematch</button>
@@ -459,7 +466,7 @@
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
-  <script src="challenge.js?v=round-review-1"></script>
+  <script src="challenge.js?v=elo-1"></script>
   <script>
     (function () {
       'use strict';

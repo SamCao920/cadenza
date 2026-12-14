@@ -1,3 +1,4 @@
+import { syncRatings } from '../../../lib/elo.js';
 import { ensureInvitations } from '../../../lib/invitations.js';
 import { currentAccount } from '../../../lib/account-session.js';
 import '../../../catalog.js';
@@ -124,6 +125,7 @@ function roomResponse(room, tokenHash) {
   const roundResult = completed(room) ? history.at(-1).result : null;
   return json({
     id: room.id, invited: room.invited, pieceId: room.pieceId, round: room.round, total: room.total,
+    ranked: room.total === matchLength && room.players.length === 2 && room.players.every(p => p.account_id != null),
     history, tally, roundResult, titleBonus, titleRemaining: titleLimit - (you.titles?.length || 0),
     you: { guesses: you.guesses, status: you.status },
     opponent: opponent ? {
@@ -453,7 +455,7 @@ export async function onRequest(context) {
   if (!response.ok) return response;
   const room = await response.clone().json();
   if (room.result && room.total === matchLength) {
-    const token = headers.get('Authorization').slice(7);
+    const seatHash = await hashToken(headers.get('Authorization').slice(7));
     // The server's final verdict already includes round wins and title bonuses.
     // A repeat read or retried final turn records the match only once.
     const db = context.env.CHALLENGE_DB;
@@ -466,7 +468,15 @@ export async function onRequest(context) {
       WHERE h.challenge_id=? AND h.seat=1 AND g.seat=2
         AND h.account_id IS NOT NULL AND g.account_id IS NOT NULL
       ON CONFLICT(room) DO NOTHING
-    `).bind(room.result,await hashToken(token),room.result,room.id).run();
+    `).bind(room.result,seatHash,room.result,room.id).run();
+    await syncRatings(db);
+    const {results} = await db.prepare(`SELECT e.rating,e.delta,p.token_hash=? AS mine
+      FROM elo_history e JOIN challenge_players p ON p.challenge_id=e.room AND p.account_id=e.account_id
+      WHERE e.room=?`).bind(seatHash,room.id).all();
+    const mine = results.find(r => r.mine);
+    const opponent = results.find(r => !r.mine);
+    room.elo = mine && opponent ? {rating:mine.rating,delta:mine.delta,opponent:opponent.rating} : null;
+    return json(room);
   }
   if (headers.has('X-Cadenza-UI') || headers.get('Sec-Fetch-Dest') !== 'empty') return response;
 

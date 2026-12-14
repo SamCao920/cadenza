@@ -46,6 +46,7 @@ test('accounts, mutual friendships and durable ranked match results', async () =
   sql.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await digest('bob-session'),2,Date.now()+60000);
   const profile = async cookie => (await call(account,'profile',{cookie})).json();
   assert.equal((await profile(session)).handle,'Alice');
+  assert.equal((await profile(session)).rating,1200);
   const friend = (cookie,action,handle) => call(account,'friends',{cookie,data:{action,handle}});
   assert.equal((await friend(session,'request','bob')).status,200);
   assert.equal((await profile(bob)).friends[0].outgoing,0);
@@ -95,9 +96,15 @@ test('accounts, mutual friendships and durable ranked match results', async () =
       assert.deepEqual(solved.history[0].myTitles,['Symphony No. 8','Symphony No. 9']);
     }
     if (round<5) await call(challenge,id+'/next',{token:guest,data:{round}});
-    else assert.equal(result.result,'loss');
+    else {
+      assert.equal(result.result,'loss');
+      assert.deepEqual(result.elo,{rating:1184,delta:-16,opponent:1216});
+    }
   }
-  await call(challenge,id,{token:host});
+  const replay = await (await call(challenge,id,{token:host})).json();
+  assert.deepEqual(replay.elo,{rating:1216,delta:16,opponent:1184});
+  assert.equal((await profile(session)).rating,1216);
+  assert.equal((await profile(session)).friends[0].rating,1184);
   const rematch = (token,data,cookie) => call(challenge,id+'/rematch',{token,data,cookie});
   const nextHost = crypto.randomUUID(), nextGuest = crypto.randomUUID();
   assert.equal((await rematch(crypto.randomUUID())).status,403);
@@ -128,10 +135,13 @@ test('accounts, mutual friendships and durable ranked match results', async () =
     for (const token of [host,guest]) await call(challenge,guestRoom+'/forfeit',{token,data:{round}});
     if (round<5) await call(challenge,guestRoom+'/next',{token:host,data:{round}});
   }
+  assert.equal((await (await call(challenge,guestRoom,{token:guest})).json()).elo,null);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM elo_history').get().n,2);
   assert.equal(sql.prepare('SELECT count(*) AS n FROM ranked_matches').get().n,1);
   sql.exec('DELETE FROM challenges');
   const board=async (cookie,scope) => (await call(account,'standings',{cookie,search:'?scope='+scope})).json();
   const ranks=(await board(session,'friends')).rows;
+  assert.deepEqual(ranks.map(p=>[p.rating,p.place]),[[1216,1],[1184,2]]);
   assert.deepEqual(ranks.map(p=>[p.handle,p.wins,p.played]),[['Alice',1,1],['Bob',0,1]]);
   await friend(session,'remove','Bob');
   assert.equal((await board(session,'friends')).rows.length,1);
