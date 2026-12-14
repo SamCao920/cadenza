@@ -50,7 +50,11 @@ All recordings are streamed live from [Wikimedia Commons](https://commons.wikime
 
 ## Player accounts, friends, and standings
 
-Open the **player account icon** in the top-right corner to sign in with GitHub or a Cadenza account, send a request by Cadenza player name, or accept, decline, cancel, and remove friends. Open **Settings** to rename your player, change a local password or sign out other devices. Friends and results stay with the account. The global and friends tables show up to 50 players, ranked by match wins and then draws. A completed five-round challenge counts once when both players signed in before taking their seats. Guest games, Solo, Daily, and Setlist remain available.
+Open the **player account icon** in the top-right corner to sign in with GitHub or a Cadenza account, send a request by Cadenza player name, or accept, decline, cancel, and remove friends. Open **Settings** to rename your player, change a local password or sign out other devices. Friends and results stay with the account. The global and friends tables show up to 50 players, ranked by Elo. Players with equal ratings share a rank. A completed five-round challenge counts once when both players signed in before taking their seats. Guest games, Solo, Daily, and Setlist remain available.
+
+Every account starts at 1,200 Elo. Only the final match outcome counts. The expected score is `1 / (1 + 10^((opponent - player) / 400))`. Multiply the difference between actual and expected score by 32 and round to the nearest point. A win scores 1, a draw 0.5 and a loss 0. The other player receives the opposite adjustment. Scores from rematches count independently.
+
+The first ratings request automatically builds `elo_history` from the append-only `ranked_matches` table in insertion order. Each match has one entry per player. Reopening a match shows its original rating change. No manual migration is needed.
 
 Choose **Create account** and enter a username and a password of 12–128 characters. There is no email reset. Existing players can enter their original code in the password field, then replace it in **Settings**. Changing a password ends other sessions. GitHub passwords are managed on GitHub.
 

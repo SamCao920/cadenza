@@ -1,3 +1,4 @@
+import { ratingSql, syncRatings } from '../../../lib/elo.js';
 import { cancelInvite, pendingInvites } from '../../../lib/invitations.js';
 import { allowAttempt, passwordHash, validPassword, verifyPassword } from '../../../lib/player-password.js';
 import { cookieValue, currentAccount, digest } from '../../../lib/account-session.js';
@@ -135,7 +136,7 @@ async function friends(db, me) {
       SELECT CASE WHEN host=? THEN guest ELSE host END AS rival, winner
       FROM ranked_matches WHERE host=? OR guest=?
     )
-    SELECT a.handle, f.accepted, f.sender=? AS outgoing, count(g.rival) AS played,
+    SELECT a.handle, ${ratingSql('a.id')} AS rating, f.accepted, f.sender=? AS outgoing, count(g.rival) AS played,
       sum(g.winner IS ?) AS wins, count(g.rival)-count(g.winner) AS draws
     FROM friendships f JOIN accounts a ON a.id=CASE WHEN low=? THEN high ELSE low END
     LEFT JOIN games g ON g.rival=a.id AND f.accepted=1
@@ -168,11 +169,11 @@ async function standings(db, me, onlyFriends) {
     WHERE f.accepted=1 AND f.low=min(a.id,?) AND f.high=max(a.id,?))` : '';
   const stmt = db.prepare(`WITH games(player,winner) AS (
     SELECT host,winner FROM ranked_matches UNION ALL SELECT guest,winner FROM ranked_matches
-  ), totals AS (SELECT a.handle, count(*) AS played, sum(g.winner IS a.id) AS wins,
+  ), totals AS (SELECT a.handle, ${ratingSql('a.id')} AS rating, count(*) AS played, sum(g.winner IS a.id) AS wins,
     sum(g.winner IS NULL) AS draws FROM games g JOIN accounts a ON a.id=g.player
     ${filter} GROUP BY a.id)
-    SELECT *, rank() OVER (ORDER BY wins DESC, draws DESC) AS place FROM totals
-    ORDER BY wins DESC, draws DESC, handle LIMIT 50`);
+    SELECT *, rank() OVER (ORDER BY rating DESC) AS place FROM totals
+    ORDER BY rating DESC, handle LIMIT 50`);
   return (await (onlyFriends ? stmt.bind(me,me,me) : stmt).all()).results;
 }
 
@@ -188,7 +189,10 @@ export async function onRequest({request,env,params}) {
     if (request.method === 'GET' && ['login','callback'].includes(route)) return await login(request,env,url,route==='callback');
     const user = await currentAccount(request,db);
     if (request.method === 'GET' && route === 'invites') return json({invites:user ? await pendingInvites(db,user.id) : []});
+    if ((request.method === 'GET' && (route === 'standings' || (route === 'profile' && user))) ||
+        (post && route === 'friends' && user)) await syncRatings(db);
     if (request.method === 'GET' && route === 'profile') return json({handle:user?.handle || null,
+      rating:user ? (await db.prepare(`SELECT ${ratingSql('?')} AS rating`).bind(user.id).first()).rating : null,
       invites:user ? await pendingInvites(db,user.id) : [],
       provider:user ? (user.id < 0 ? "password" : "github") : null,
       loginAvailable:Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), friends:user ? await friends(db,user.id) : []});

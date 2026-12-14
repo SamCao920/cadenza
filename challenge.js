@@ -373,6 +373,19 @@
       final.dataset.result = result;
       title.textContent = {win:'You won', loss:'Your opponent won', draw:'Match drawn'}[result];
       document.getElementById('match-score').textContent = 'You ' + tally.you + '  ·  Opponent ' + tally.opponent;
+      const rating = document.getElementById('match-elo');
+      const elo = room.elo;
+      const signed = n => (n > 0 ? '+' : '') + n;
+      if (elo) {
+        const line = (label, after, change) => {
+          const span = document.createElement('span');
+          span.textContent = label + ' ' + (after - change) + ' → ' + after + ' (' + signed(change) + ')';
+          return span;
+        };
+        rating.replaceChildren(line('Your Elo',elo.rating,elo.delta), line('Opponent',elo.opponent,-elo.delta));
+      } else {
+        rating.textContent = 'Unranked match. No Elo change.';
+      }
       renderHistory(document.getElementById('match-history'), true);
     }
 
@@ -380,7 +393,9 @@
       renderChat();
       const isFinal = Boolean(room?.result);
       completed.hidden = isFinal || !room?.history.length;
-      heading.hidden = !id;
+      document.getElementById('round-heading').hidden = !id;
+      document.getElementById('match-type').textContent = room?.opponent && !isFinal
+        ? (room.ranked ? 'Ranked' : 'Unranked') : '';
       heading.textContent = room && !isFinal ? 'Round ' + room.round + ' of ' + room.total : 'Friend challenge';
       document.getElementById('match-line').hidden = !room || isFinal;
       document.getElementById('match-points').textContent = room ? room.tally.you + ' : ' + room.tally.opponent : '';

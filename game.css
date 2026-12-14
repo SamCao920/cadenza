@@ -343,3 +343,17 @@ input { caret-color: var(--forest); }
   .round-table td:nth-child(3)::before { content: 'Opponent'; }
   .round-table td:nth-child(4)::before { content: 'Result'; }
 }
+
+#account-elo, #match-elo, #match-type { font-size: 14px; font-variant-numeric: tabular-nums; }
+#account-elo { color: var(--forest); margin-top: 4px; }
+#match-elo { display: flex; flex-wrap: wrap; gap: 2px 24px; color: var(--accent); line-height: 1.6; }
+#round-heading:not([hidden]) { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+#match-type { color: var(--muted); font-size: 12px; }
+#ranking-rows tr.my-standing { background: #e4ede6; }
+#ranking-rows td:nth-child(3) { font-weight: 650; color: var(--forest); }
+#elo-guide summary { cursor: pointer; padding-block: 8px; }
+#elo-guide p { margin-bottom: 8px; }
+@media (max-width: 390px) {
+  .standings :is(th,td) { padding-inline: 2px; }
+  #round-heading:not([hidden]) { gap: 4px; flex-direction: column; }
+}
