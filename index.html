@@ -81,15 +81,14 @@
     }
     .match-final {
       --accent: #e3c991;
-      padding: clamp(1.4rem, 5vw, 3rem);
+      padding: clamp(1rem, 4vw, 2rem);
       background: #203e33;
       color: #fff8e8;
       border-top: 5px solid var(--accent);
     }
     .match-final[data-result="loss"] { background: #481f22; --accent: #ffb7a0; }
     .match-final[data-result="draw"] { background: #36352e; --accent: #e1d3ad; }
-    .match-final h2 { margin: .45rem 0; font: normal clamp(2.8rem, 9vw, 5rem)/1 Georgia, serif; }
-    .match-final .verdict { color: var(--accent); font: bold .75rem/1.5 monospace; letter-spacing: .14em; text-transform: uppercase; }
+    .match-final h2 { margin: .45rem 0; font: normal clamp(2rem, 6vw, 3rem)/1 Georgia, serif; }
     .match-final .scoreline { margin: 1.4rem 0 .75rem; font: 1.25rem Georgia, serif; }
     .round-table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
     .round-table th, .round-table td { vertical-align: top; padding: .45rem .25rem; text-align: left; border-top: 1px solid #ffffff40; }
@@ -101,19 +100,18 @@
 
     #account-button { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:#324f44; color:#fffaf0; border:2px solid #faf7ee; box-shadow:0 0 0 1px #a8b3a6; font:600 1.12rem Georgia,serif; }
     #account-button:hover { background:#243e34; }
-    #players { position:fixed; inset:0; margin:auto; width:min(27rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; padding:0; color:#292820; background:#fffcf5; border:1px solid #ccc5b7; border-radius:12px; box-shadow:0 14px 50px #27241926; font-size:.9rem; }
+    #players { position:fixed; inset:0; margin:auto; width:min(27rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; padding:0; color:#292820; background:#fffcf5; border:1px solid #ccc5b7; border-radius:6px; box-shadow:0 14px 50px #27241926; font-size:.9rem; }
     @media(min-width:600px) { #players { inset:5rem max(1rem,calc((100vw - 740px)/2 + 20px)) auto auto; margin:0; max-height:calc(100dvh - 6rem); } }
     #players::backdrop { background:#29282018; }
-    .account-head { display:flex; justify-content:space-between; align-items:flex-start; padding:18px 20px 12px; background:#edf0e8; }
+    .account-head { display:flex; justify-content:space-between; padding:18px 20px 4px; align-items:center; }
     .account-head h2 { font:1.5rem Georgia,serif; }
-    #player-name { color:#4c6053; overflow-wrap:anywhere; }
+    #account-heading { overflow-wrap:anywhere; }
     .account-close { width:32px; height:32px; font-size:1.4rem; }
     #player-controls { padding:0 20px 16px; }
-    .account-actions { margin:0 -20px 14px; padding:0 20px 12px; background:#edf0e8; }
-    .account-actions :is(a,button), #players-refresh, #friends-list button { text-decoration:underline; text-underline-offset:3px; }
-    .player-views { display:flex; gap:4px; padding:3px; background:#eeebe3; border-radius:7px; margin:8px 0 16px; }
-    .player-views button { flex:1; padding:6px; border-radius:5px; }
-    .player-views button[aria-pressed=true] { background:#fffcf5; box-shadow:0 1px 3px #25231829; font-weight:600; }
+    #players-refresh, #friends-list button { text-decoration:underline; text-underline-offset:3px; }
+    .player-views { display:flex; gap:18px; border-bottom:1px solid var(--rule); margin:4px 0 18px; }
+    .player-views button { padding:10px 0; border-bottom:2px solid transparent; color:#625f54; }
+    .player-views button[aria-pressed=true] { color:var(--forest); border-color:currentColor; font-weight:600; }
     .ranking-head, #friend-form div, #players footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .ranking-head h3, #friend-form label { font:1.1rem Georgia,serif; }
     #ranking-scope, #friend-name { border:1px solid #cfc9bc; background:#fffdf8; padding:5px 8px; border-radius:5px; }
@@ -130,16 +128,15 @@
     #local-login, #settings-panel form { margin-bottom:16px; }
     #local-login input, #settings-panel input:not([type=hidden]) { display:block; width:100%; background:white; padding:8px; border:1px solid var(--rule); border-radius:5px; margin:4px 0 10px; font-size:16px; }
     #local-submit, #settings-panel [type=submit] { background:#324f44; color:white; border-radius:5px; padding:8px 14px; margin-right:12px; }
-    #local-switch, #logout-others { text-decoration:underline; text-underline-offset:3px; }
+    #local-switch { text-decoration:underline; text-underline-offset:3px; }
     #players [hidden] { display:none !important; }
     #players-status:not(:empty) { padding:8px 0; }
     @media(max-width:420px) {
       #player-controls { padding-inline:12px; }
-      .account-actions { margin-inline:-12px; padding-inline:12px; }
       .standings { font-size:.75rem; }
     }
   </style>
-  <link rel="stylesheet" href="game.css?v=settings-1">
+  <link rel="stylesheet" href="game.css?v=refined-2">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
   <header class="masthead">
@@ -157,29 +154,29 @@
 
   <section id="players" popover aria-labelledby="account-heading">
     <header class="account-head">
-      <div><h2 id="account-heading">Player account</h2><p id="player-name"></p></div>
+      <h2 id="account-heading">Player account</h2>
       <button class="account-close" popovertarget="players" popovertargetaction="hide" aria-label="Close player account">×</button>
     </header>
     <div id="player-controls">
-      <div class="account-actions">
-        <a id="player-login" hidden>Sign in with GitHub</a>
-        <button id="player-logout" hidden type="button">Sign out</button>
-      </div>
-      <p id="players-status" role="status"></p>
-      <form id="local-login" hidden>
-        <label for="local-name">Cadenza username</label>
-        <input id="local-name" autocomplete="username" required minlength="3" maxlength="24" autocapitalize="none" spellcheck="false">
-        <label for="local-password">Password</label>
-        <input id="local-password" type="password" autocomplete="current-password" maxlength="128" required>
-        <p id="register-note" class="account-note mb-3" hidden>Use at least 12 characters. Save your password since there’s no email reset.</p>
-        <button id="local-submit" type="submit">Sign in</button>
-        <button id="local-switch" type="button">Create account</button>
-      </form>
       <div class="player-views" role="group" aria-label="Player views">
-        <button id="rankings-view" type="button" aria-controls="ranking-panel" aria-pressed="true">Leaderboard</button>
+        <button id="login-view" type="button" aria-controls="login-panel" aria-pressed="true">Sign in</button>
+        <button id="rankings-view" type="button" aria-controls="ranking-panel" aria-pressed="false">Leaderboard</button>
         <button id="friends-view" type="button" aria-controls="friends-panel" aria-pressed="false" hidden>Friends</button>
         <button id="settings-view" type="button" aria-controls="settings-panel" aria-pressed="false" hidden>Settings</button>
       </div>
+      <p id="players-status" role="status"></p>
+      <section id="login-panel" aria-label="Sign in">
+        <form id="local-login">
+          <label for="local-name">Cadenza username</label>
+          <input id="local-name" autocomplete="username" required minlength="3" maxlength="24" autocapitalize="none" spellcheck="false">
+          <label for="local-password">Password</label>
+          <input id="local-password" type="password" autocomplete="current-password" maxlength="128" required>
+          <p id="register-note" class="account-note mb-3" hidden>Use at least 12 characters. There’s no email reset.</p>
+          <button id="local-submit" type="submit">Sign in</button>
+          <button id="local-switch" type="button">Create account</button>
+        </form>
+        <a id="player-login" hidden>Continue with GitHub</a>
+      </section>
       <section id="settings-panel" aria-label="Account settings" hidden>
         <form id="rename-form">
           <label for="settings-name">Cadenza username</label>
@@ -189,37 +186,44 @@
           </div>
           <p id="rename-note" class="account-note"></p>
         </form>
-        <form id="password-form" hidden>
-          <input id="password-owner" autocomplete="username" type="hidden">
-          <label for="current-password">Current password</label>
-          <input id="current-password" type="password" autocomplete="current-password" required maxlength="128">
-          <label for="new-password">New password</label>
-          <input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="password-note">
-          <p id="password-note" class="account-note">Use at least 12 characters. This signs you out on other devices.</p>
-          <button type="submit">Change password</button>
-        </form>
-        <button type="button" id="logout-others">Sign out other devices</button>
+        <details id="password-settings" hidden>
+          <summary>Change password</summary>
+          <form id="password-form">
+            <input id="password-owner" autocomplete="username" type="hidden">
+            <label for="current-password">Current password</label>
+            <input id="current-password" type="password" autocomplete="current-password" required maxlength="128">
+            <label for="new-password">New password</label>
+            <input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" aria-describedby="password-note">
+            <p id="password-note" class="account-note">Use at least 12 characters. This signs you out on other devices.</p>
+            <button type="submit">Save password</button>
+          </form>
+        </details>
+        <div class="session-actions">
+          <button id="player-logout" type="button">Sign out</button>
+          <button type="button" id="logout-others">Sign out other devices</button>
+        </div>
       </section>
       <section id="friends-panel" hidden aria-label="Friends">
         <form id="friend-form">
           <label for="friend-name">Add a friend</label>
-          <div><input id="friend-name" required maxlength="80" placeholder="Cadenza player name">
+          <div><input id="friend-name" required maxlength="80" placeholder="Player name">
           <button type="submit">Send request</button></div>
         </form>
         <ul id="friends-list"></ul>
         <p id="friends-empty" class="account-note" hidden>No friends or requests yet.</p>
+        <button id="create-link" type="button">Create invite link</button>
       </section>
-      <section id="ranking-panel" aria-label="Leaderboard">
+      <section id="ranking-panel" hidden aria-label="Leaderboard">
         <div class="ranking-head"><h3>Match standings</h3>
         <select id="ranking-scope" aria-label="Leaderboard players"><option value="global">Everyone</option><option value="friends" disabled>Friends and me</option></select></div>
         <table class="standings"><thead><tr><th>Rank</th><th>Player</th><th>Wins</th><th>Draws</th><th>Played</th></tr></thead><tbody id="ranking-rows"></tbody></table>
         <p id="ranking-empty"></p>
         <p class="account-note">Matches between signed-in players count. Wins rank first, then draws.</p>
       </section>
-      <footer><button type="button" id="players-refresh">Refresh</button></footer>
+      <footer hidden><button type="button" id="players-refresh">Refresh</button></footer>
     </div>
   </section>
-  <script defer src="players.js?v=settings-password-1"></script>
+  <script defer src="players.js?v=refined-2"></script>
 
   <!-- Main Single-Column Reading & Listening Flow -->
   <main class="flex-1 flex flex-col">
@@ -238,11 +242,16 @@
         </div>
       </div>
       <p id="mode-status" role="status" class="mt-1 empty:hidden"></p>
+      <div id="match-line" hidden aria-label="Match score">
+        <span>You</span><strong id="match-points"></strong><span>Opponent</span>
+      </div>
       <p id="challenge-status" role="status" class="mt-1 empty:hidden"></p>
-      <button id="challenge-next" type="button" hidden class="mt-3 rounded-[2px] bg-[#22201C] px-4 py-2 text-white disabled:opacity-50">Next round</button>
       <div id="listen-after-round" hidden>
-        <button type="button" id="continue-piece">Continue listening</button>
-        <button type="button" id="restart-piece">Play from beginning</button>
+        <div class="round-actions">
+          <button id="challenge-next" type="button" hidden class="mt-3 rounded-[2px] bg-[#22201C] px-4 py-2 text-white disabled:opacity-50">Next round</button>
+          <button type="button" id="continue-piece">Continue listening</button>
+          <button type="button" id="restart-piece">From beginning</button>
+        </div>
         <audio id="full-audio" aria-label="Full recording" controls hidden></audio>
         <p id="listen-error" role="status"></p>
       </div>
@@ -272,9 +281,7 @@
       </div>
     </section>
     <section id="match-final" class="match-final" aria-labelledby="match-title" hidden>
-      <p class="verdict" id="match-verdict"></p>
       <h2 id="match-title" tabindex="-1"></h2>
-      <p id="match-review" class="font-serif-display italic"></p>
       <p id="match-score" class="scoreline"></p>
       <table class="round-table" aria-label="Final scorecard, guesses per player">
         <thead><tr><th>Recording</th><th>You</th><th>Opponent</th><th>Result</th></tr></thead>
@@ -450,7 +457,7 @@
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
-  <script src="challenge.js?v=friend-games-2"></script>
+  <script src="challenge.js?v=refined-2"></script>
   <script>
     (function () {
       'use strict';
@@ -1035,7 +1042,7 @@
         } else {
           elIconPlay.classList.remove('hidden');
           elIconPause.classList.add('hidden');
-          elBtnPlayText.textContent = activeChallenge ? 'Play on this device' : 'Play excerpt';
+          elBtnPlayText.textContent = 'Play excerpt';
           elExcerptStatus.textContent = audioEngine.errorMsg || (activeChallenge?.hideTitle ? 'Listen again to identify the piece' : '');
           elTimeCurrent.textContent = '0:00';
           elProgressFill.style.width = '0%';
@@ -1044,8 +1051,8 @@
 
       function renderDifficultyBar() {
         if (activeChallenge) {
-          elPieceCounter.textContent = '1 vs 1';
-          elDiffBadge.textContent = 'Challenge excerpt';
+          elPieceCounter.textContent = 'Match excerpt';
+          elDiffBadge.textContent = '';
           return;
         }
         if (modeRun?.mode === 'daily') {
@@ -1195,6 +1202,8 @@
       }
 
       function renderRevealCard() {
+        document.getElementById('guess-input-section').classList.toggle('hidden', state.status !== 'playing');
+        document.querySelector('.clues').hidden = Boolean(activeChallenge && state.status !== 'playing');
         if (state.status === 'playing') {
           elRevealCard.classList.add('hidden');
           elInput.disabled = false;
@@ -1211,7 +1220,7 @@
         const isWin = state.status === 'won';
         const isSetlist = !activeChallenge && modeRun?.mode === 'setlist';
         const setlistComplete = isSetlist && modes.complete(modeRun);
-        const nextLabel = isSetlist ? (setlistComplete ? 'New setlist' : 'Next excerpt') : 'Next Piece →';
+        const nextLabel = isSetlist ? (setlistComplete ? 'New setlist' : 'Next excerpt') : 'Next piece';
 
         elRevealCard.classList.remove('hidden', 'border-[#2E5E4E]', 'border-[#8C4A47]');
         elRevealCard.classList.add(isWin ? 'border-[#2E5E4E]' : 'border-[#8C4A47]');
@@ -1221,7 +1230,7 @@
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 <span class="font-mono uppercase tracking-wider font-semibold ${isWin ? 'text-[#2E5E4E]' : 'text-[#8C4A47]'}">
-                  ${isWin ? `Solved in ${state.guesses.length}/${MAX_GUESSES}` : 'Answer Revealed'}
+                  ${isWin ? `Solved in ${state.guesses.length}/${MAX_GUESSES}` : 'Answer revealed'}
                 </span>
                 <span class="text-[#B8B0A0]">·</span>
                 <span class="text-[#78756E] font-mono tabular-nums">${target.period} · ${target.nationality} (${target.birth}–${target.death})</span>
@@ -1236,7 +1245,7 @@
                 ${nextLabel}
               </button>` : ''}
               <button id="btn-share-result" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-[2px] bg-transparent hover:bg-[#EFECE4] text-[#22201C] border border-[#D8D2C5] text-xs font-medium tracking-wide transition">
-                ${setlistComplete ? 'Copy Setlist' : 'Copy Result'}
+                ${setlistComplete ? 'Copy setlist' : 'Copy result'}
               </button>
             </div>
           </div>

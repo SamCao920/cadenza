@@ -9,6 +9,7 @@
   const localForm = byId('local-login');
   const passwordInput = byId('local-password');
   let owner = '';
+  let currentView = 'login';
   let registering = false;
   let busy = false;
 
@@ -64,19 +65,29 @@
     byId('friends-empty').hidden = list.length > 0;
     for (const friend of list) {
       const row = document.createElement('li');
-      row.append(friend.handle + (friend.accepted ? ' ' : friend.outgoing ? ' · Request sent ' : ' · Incoming request '));
+      const identity = document.createElement('div');
+      identity.className = 'friend-identity';
+      identity.textContent = friend.handle;
+      const invite = friend.accepted && invitations.find(i => i.handle === friend.handle);
+      if (invite || !friend.accepted) {
+        const note = document.createElement('small');
+        note.textContent = invite ? (invite.outgoing ? 'Challenge sent' : 'Invited you to play')
+          : friend.outgoing ? 'Request sent' : 'Friend request';
+        identity.append(note);
+      }
+      row.append(identity);
       function button(label, action) {
         const b = document.createElement('button');
-        b.className = 'underline ml-2';
+        b.className = action === 'accept' ? 'friend-play' : 'friend-action';
         b.textContent = label;
         b.addEventListener('click', () => run(async () => {
+          if (friend.accepted && !confirm('Remove ' + friend.handle + ' from your friends?')) return;
           await api('friends', { action, handle: friend.handle });
           await refresh();
         }));
         row.append(b);
       }
       if (friend.accepted) {
-        const invite = invitations.find(i => i.handle === friend.handle);
         const play = document.createElement('button');
         play.className = 'friend-play';
         play.textContent = !invite ? 'Challenge' : invite.outgoing ? 'Reopen' : 'Join game';
@@ -85,6 +96,7 @@
         row.append(play);
         if (invite) {
           const cancel = document.createElement('button');
+          cancel.className = 'friend-action';
           cancel.textContent = invite.outgoing ? 'Cancel invite' : 'Decline';
           cancel.addEventListener('click', () => run(async () => {
             await api('cancel-invite',{room:invite.room});
@@ -118,21 +130,25 @@
       byId(button.getAttribute('aria-controls')).hidden = !selected;
       button.setAttribute('aria-pressed', String(selected));
     }
-    byId('players-refresh').parentElement.hidden = view === 'settings';
+    currentView = view;
+    byId('players-refresh').parentElement.hidden = view === 'settings' || view === 'login';
+    if (view !== 'login') passwordInput.value = '';
+    byId('password-settings').open = false;
     status.textContent = '';
     resetSettings();
   }
 
   async function updateProfile() {
     const profile = await api('profile');
-    byId('player-name').textContent = profile.handle || 'Playing as a guest';
-    localForm.hidden = Boolean(profile.handle);
+    byId('account-heading').textContent = profile.handle || 'Player account';
+    byId('login-view').hidden = Boolean(profile.handle);
+    byId('create-link').hidden = new URL(location.href).searchParams.has('challenge');
     owner = profile.handle || '';
     byId('settings-view').hidden = !owner;
-    passwordForm.hidden = profile.provider !== 'password';
+    byId('password-settings').hidden = profile.provider !== 'password';
     byId('rename-note').textContent = profile.provider === 'github'
-      ? 'You sign in with GitHub. Changing this name affects only Cadenza.'
-      : 'Your friends and leaderboard will see this name. Use it to sign in.';
+      ? 'This changes your Cadenza name only. You’ll still sign in with GitHub.'
+      : 'Use this name to sign in. It’s visible to friends and on the leaderboard.';
     resetSettings();
     login.hidden = Boolean(profile.handle) || !profile.loginAvailable;
     const invite = new URL(location.href).searchParams.get('challenge');
@@ -143,7 +159,8 @@
     byId('account-button').querySelector('svg').style.display = profile.handle ? 'none' : '';
     byId('account-button').setAttribute('aria-label', profile.handle ? profile.handle + ', player account' : 'Open player account');
     byId('player-logout').hidden = byId('friends-view').hidden = !profile.handle;
-    if (!profile.handle) setView('rankings');
+    if (owner && currentView === 'login') setView('friends');
+    if (!owner && currentView !== 'rankings') setView('login');
     scope.options[1].disabled = !profile.handle;
     if (!profile.handle) scope.value = 'global';
     friends = profile.friends;
@@ -152,7 +169,7 @@
 
   async function refresh() {
     await updateProfile();
-    await showBoard();
+    if (currentView === 'rankings') await showBoard();
   }
 
   function switchLogin(create) {
@@ -161,6 +178,7 @@
     passwordInput.minLength = create ? 12 : 1;
     passwordInput.autocomplete = create ? 'new-password' : 'current-password';
     byId('register-note').hidden = !create;
+    byId('login-view').textContent = create ? 'Create account' : 'Sign in';
     byId('local-submit').textContent = create ? 'Create account' : 'Sign in';
     byId('local-switch').textContent = create ? 'Back to sign in' : 'Create account';
     status.textContent = '';
@@ -207,6 +225,7 @@
       await api('settings', {action:'password', owner, current:byId('current-password').value,
         password:byId('new-password').value});
       passwordForm.reset();
+      byId('password-settings').open = false;
       success('Password updated. Other devices signed out.');
     });
   });
@@ -216,6 +235,17 @@
       await api('settings', {action:'sign-out-others', owner});
       success('Other devices signed out.');
     });
+  });
+  const create = byId('challenge-create');
+  create.addEventListener('click', event => {
+    if (!owner || new URL(location.href).searchParams.has('challenge')) return;
+    event.stopImmediatePropagation();
+    setView('friends');
+    panel.showPopover();
+  }, {capture:true});
+  byId('create-link').addEventListener('click', () => {
+    panel.hidePopover();
+    document.dispatchEvent(new Event('cadenza-create-link'));
   });
   const initialProfile = updateProfile().catch(() => {});
   panel.addEventListener('toggle', async event => {
@@ -232,7 +262,11 @@
   });
   byId('settings-view').addEventListener('click', () => setView('settings'));
   byId('friends-view').addEventListener('click', () => setView('friends'));
-  byId('rankings-view').addEventListener('click', () => setView('rankings'));
+  byId('login-view').addEventListener('click', () => setView('login'));
+  byId('rankings-view').addEventListener('click', () => {
+    setView('rankings');
+    run(showBoard);
+  });
   byId('players-refresh').addEventListener('click', () => run(refresh));
   scope.addEventListener('change', () => run(showBoard));
   byId('player-logout').addEventListener('click', () => run(async () => {

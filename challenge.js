@@ -124,7 +124,8 @@
           if (message.id <= session.last) continue;
           const row = document.createElement('p');
           const label = document.createElement('strong');
-          label.textContent = message.mine ? 'You: ' : 'Opponent: ';
+          row.classList.toggle('mine', message.mine);
+          label.textContent = message.mine ? 'You' : 'Opponent';
           row.append(label, message.body);
           chatLog.append(row);
           session.last = message.id;
@@ -165,8 +166,8 @@
           (last.bonus ? (last.bonus === 'you' ? ' You earned' : ' Your opponent earned') + ' the title bonus (+1).' : '');
       }
       if (room.you.status !== 'playing') return 'Your round is in. Waiting for your opponent to finish.';
-      if (room.opponent.status === 'finished') return 'Your opponent has finished. Your turn.';
-      return 'Fewest guesses wins the round. Name the piece before your opponent solves for a bonus point.';
+      if (room.opponent.status === 'finished') return 'Your opponent has finished.';
+      return 'Win by using fewer guesses. Solve first for a chance at a title bonus.';
     }
 
     const listen = document.getElementById('listen-after-round');
@@ -286,21 +287,10 @@
     }
 
     function renderFinal() {
-      const { result, tally, total } = room;
-      const sweep = total === 5 && room.history.every(r => r.result === 'loss');
-      const reviews = {
-        win: ['Victory', 'Take a bow.', 'The encore is yours. Your opponent will be in the practice room.'],
-        loss: ['Defeat', sweep ? 'A clean sweep.' : 'No encore.',
-          sweep ? 'Five curtain calls for your opponent. Thank you for turning the pages.'
-            : 'Your opponent took the curtain call. You can start stacking the chairs.'],
-        draw: ['Draw', 'Share the bow.', 'The score is level. Both names stay on the program.']
-      };
-      const [verdict, headline, review] = reviews[result];
+      const { result, tally } = room;
       final.dataset.result = result;
-      document.getElementById('match-verdict').textContent = verdict;
-      title.textContent = headline;
-      document.getElementById('match-review').textContent = review;
-      document.getElementById('match-score').textContent = 'You ' + tally.you + ' : ' + tally.opponent + ' Opponent';
+      title.textContent = {win:'You won', loss:'Your opponent won', draw:'Match drawn'}[result];
+      document.getElementById('match-score').textContent = 'You ' + tally.you + '  ·  Opponent ' + tally.opponent;
       renderHistory(document.getElementById('match-history'), true);
     }
 
@@ -309,9 +299,9 @@
       const isFinal = Boolean(room?.result);
       completed.hidden = isFinal || !room?.history.length;
       heading.hidden = !id;
-      heading.textContent = room && !isFinal
-        ? 'Round ' + room.round + ' of ' + room.total + ' · You ' + room.tally.you + ' : ' + room.tally.opponent + ' Opponent'
-        : 'Friend challenge';
+      heading.textContent = room && !isFinal ? 'Round ' + room.round + ' of ' + room.total : 'Friend challenge';
+      document.getElementById('match-line').hidden = !room || isFinal;
+      document.getElementById('match-points').textContent = room ? room.tally.you + ' : ' + room.tally.opponent : '';
       modes.hidden = modeStatus.hidden = Boolean(id);
       create.hidden = Boolean(id && !unavailable);
       create.textContent = id ? 'New challenge' : 'Challenge a friend';
@@ -449,14 +439,16 @@
       });
     });
 
-    create.addEventListener('click', () => act(async () => {
+    const createLink = () => act(async () => {
       requireSecureConnection();
       pendingCreation ||= crypto.randomUUID();
       const nextRoom = await request('create', tokenFor(pendingCreation, true), 'POST', { id: pendingCreation });
       pendingCreation = null;
       history.replaceState(null, '', urlFor(nextRoom.id));
       accept(nextRoom);
-    }));
+    });
+    create.addEventListener('click', createLink);
+    document.addEventListener('cadenza-create-link', createLink);
 
     bonus.addEventListener('submit', event => {
       event.preventDefault();
