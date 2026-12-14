@@ -98,7 +98,7 @@
     #completed-rounds td, #completed-rounds th { border-color: #dcd6c9; }
     .match-final th { color: var(--accent); }
     .match-actions button { margin-top: 1.4rem; padding: .6rem .9rem; background: #fff8e8; color: #22201c; font-weight: 600; }
-    #piece-counter { display:inline-block; margin-top:.4rem; }
+
     #account-button { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:#324f44; color:#fffaf0; border:2px solid #faf7ee; box-shadow:0 0 0 1px #a8b3a6; font:600 1.12rem Georgia,serif; }
     #account-button:hover { background:#243e34; }
     #players { position:fixed; inset:0; margin:auto; width:min(27rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; padding:0; color:#292820; background:#fffcf5; border:1px solid #ccc5b7; border-radius:12px; box-shadow:0 14px 50px #27241926; font-size:.9rem; }
@@ -140,32 +140,20 @@
       .standings { font-size:.75rem; }
     }
   </style>
+  <link rel="stylesheet" href="game.css">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
-  <!-- Minimalist Editorial Masthead -->
-  <header class="w-full max-w-[740px] mx-auto px-5 pt-7 pb-4 border-b border-[#DCD6C9]">
-    <div class="flex items-center justify-between gap-3">
-      <div class="min-w-0">
-        <h1 class="font-serif-display text-2xl sm:text-[28px] tracking-tight text-[#22201C] leading-none">
-          Cadenza
-        </h1>
-        <span id="piece-counter" class="font-mono text-[11px] text-[#78756E] tabular-nums">Question 1</span>
-        <p id="archive-subtitle" class="text-xs text-[#78756E] mt-1.5 font-serif-display italic">
-          Up to 509 deep-cut classical recordings · identify the composer in six guesses
-        </p>
-      </div>
-
-      <nav class="flex items-center gap-4 text-xs text-[#57534E] shrink-0">
-
-        <button id="btn-stats" type="button" class="hover:text-[#8C4A47] underline-offset-4 hover:underline transition">Stats</button>
-        <button id="btn-help" type="button" class="hover:text-[#8C4A47] underline-offset-4 hover:underline transition">Guide</button>
+  <header class="masthead">
+    <h1>Cadenza</h1>
+    <nav aria-label="Game tools">
+      <button id="btn-stats" type="button" aria-label="Stats" title="Stats"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-8h4v8zm6 0V4h4v16zm6 0V8h4v12z"/></svg><span>Stats</span></button>
+      <button id="btn-help" type="button" aria-label="Guide" title="Guide"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.6 2.6c-1.2.7-1.6 1-1.6 2.2M12 17h.01"/></svg><span>Guide</span></button>
         <button id="account-button" type="button" popovertarget="players" aria-label="Open player account" title="Player account">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6">
             <circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/>
           </svg><span id="account-initial" aria-hidden="true" hidden></span>
         </button>
-      </nav>
-    </div>
+    </nav>
   </header>
 
   <section id="players" popover aria-labelledby="account-heading">
@@ -222,7 +210,7 @@
   <script defer src="players.js?v=profile-code"></script>
 
   <!-- Main Single-Column Reading & Listening Flow -->
-  <main class="w-full max-w-[740px] mx-auto px-5 py-6 flex-1 flex flex-col gap-6">
+  <main class="flex-1 flex flex-col">
     <section aria-label="Multiplayer" class="border-b border-[#DCD6C9] pb-3 text-xs text-[#3D3B35]">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div id="game-modes" role="group" aria-label="Game mode" class="flex items-center gap-3">
@@ -279,39 +267,32 @@
         <button id="match-copy" type="button">Copy score</button>
       </div>
     </section>
-    <!-- Listening Figure (Ink-on-Paper) -->
     <section data-game-screen aria-label="Audio Excerpt">
-      <div class="flex items-center justify-between gap-2 mb-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <span id="difficulty-badge" class="font-serif-display italic text-xs text-[#3D3B35]">Fig. 1. Conservatoire</span>
-          <span class="text-[#C8C1B3]">·</span>
-          <span id="excerpt-status" class="text-xs text-[#78756E] truncate">Press Play to hear the mystery recording</span>
+      <div class="player">
+        <div class="player-top">
+          <div class="player-title">
+            <span id="piece-counter">Question 1</span>
+            <span id="difficulty-badge"></span>
+          </div>
+          <div id="guess-pips" aria-label="Guesses used"></div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0" id="guess-pips" aria-label="Remaining guesses"></div>
-      </div>
-
-      <!-- Staff & Acoustic Trace Canvas -->
-      <div class="relative w-full h-24 sm:h-28 border-y border-[#DCD6C9] bg-[#F4F1EA]/70 overflow-hidden">
-        <canvas id="visualizer-canvas" class="w-full h-full block"></canvas>
-        <div id="visualizer-overlay" class="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <span id="visualizer-label" class="text-[11px] font-mono tracking-[0.14em] uppercase text-[#78756E]/80">Listening Stage Ready</span>
+        <div class="waveform">
+          <canvas id="visualizer-canvas" aria-hidden="true"></canvas>
         </div>
-      </div>
-
-      <!-- Minimalist Transport Row -->
-      <div class="mt-3 flex flex-wrap items-center gap-3">
+        <p id="excerpt-status" role="status"></p>
+        <div class="transport">
         <button id="btn-play" type="button" class="px-3.5 py-1.5 rounded-[2px] bg-[#22201C] hover:bg-[#3D3B35] text-[#F9F7F2] text-xs font-medium tracking-wide flex items-center gap-1.5 transition shrink-0">
           <svg id="icon-play" class="w-3 h-3 fill-current" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-          <svg id="icon-pause" class="w-3 h-3 fill-current hidden" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          <svg id="icon-pause" class="w-3 h-3 fill-current hidden" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
           <span id="btn-play-text">Play Excerpt</span>
         </button>
 
         <button id="btn-replay" type="button" class="text-xs text-[#57534E] hover:text-[#22201C] underline-offset-4 hover:underline transition" title="Replay from beginning" aria-label="Replay excerpt">
-          Replay
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 .8 6"/></svg>
         </button>
 
         <!-- Thin Progress Rule -->
-        <div class="flex-1 min-w-[140px] flex items-center gap-2.5">
+        <div class="timeline">
           <span id="time-current" class="text-[11px] font-mono text-[#78756E] w-8 text-right tabular-nums">0:00</span>
           <div class="flex-1 h-[2px] bg-[#DCD6C9] overflow-hidden">
             <div id="progress-fill" class="h-full bg-[#8C4A47] w-0 transition-all duration-100"></div>
@@ -320,7 +301,7 @@
         </div>
 
         <!-- Mute & Volume -->
-        <div class="flex items-center gap-1.5">
+        <div class="volume">
           <button id="btn-mute" type="button" class="p-1 text-[#57534E] hover:text-[#22201C] transition" title="Mute / Unmute" aria-label="Mute toggle">
             <svg id="icon-vol-on" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
             <svg id="icon-vol-off" class="w-3.5 h-3.5 hidden text-[#8C4A47]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
@@ -329,11 +310,9 @@
         </div>
       </div>
 
-      <!-- Quiet Clue & Navigation Row -->
-      <div class="mt-3 pt-2.5 border-t border-[#EAE5DA] flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div id="hint-display" class="text-[#78756E] italic font-serif-display">
-          Hint reveals scoring and form or composition date.
-        </div>
+      </div>
+      <div class="clues">
+        <div id="hint-display" aria-live="polite"></div>
         <div class="flex items-center gap-3.5 text-xs shrink-0">
           <button id="btn-hint" type="button" class="text-[#8C4A47] hover:underline underline-offset-4 font-medium transition">Hint</button>
           <button id="btn-shuffle-piece" type="button" class="text-[#57534E] hover:text-[#22201C] hover:underline underline-offset-4 transition">Skip</button>
@@ -346,11 +325,12 @@
     <section data-game-screen id="guess-input-section" class="relative z-20">
       <div class="flex gap-2">
         <div class="relative flex-1">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
           <input
-            id="composer-input"
+            id="composer-input" aria-label="Composer"
             type="text"
             autocomplete="off"
-            placeholder="Type a composer (e.g., Scarlatti, Buxtehude, Ravel, Fauré)..."
+            placeholder="Composer name"
             class="w-full px-3 py-2.5 rounded-[2px] bg-white border border-[#CFC8B9] focus:border-[#22201C] focus:outline-none text-sm text-[#22201C] placeholder-[#A09A8E] transition"
           />
           <div id="autocomplete-list" class="hidden absolute left-0 right-0 top-full mt-1 bg-[#FAF8F4] border border-[#CFC8B9] shadow-md max-h-64 overflow-y-auto custom-scroll divide-y divide-[#EAE5DA]"></div>
@@ -377,7 +357,7 @@
     <!-- Booktabs-Style Deduction Table -->
     <section data-game-screen aria-label="Deduction Table">
       <div class="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b-[1.5px] border-[#22201C]">
-        <h2 class="font-serif-display text-base text-[#22201C]">Deduction Table</h2>
+        <h2 class="font-serif-display text-base text-[#22201C]">Your guesses</h2>
         <div class="flex items-center gap-3 text-[11px] font-mono text-[#78756E]">
           <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#2E5E4E] inline-block"></span>Exact</span>
           <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-[#B58D54] inline-block"></span>Close</span>
@@ -387,7 +367,7 @@
       </div>
 
       <div class="overflow-x-auto pt-2.5">
-        <div class="min-w-[420px]">
+        <div class="deduction-grid">
           <div class="grid grid-cols-4 gap-2 text-[10px] font-mono uppercase tracking-wider text-[#78756E] pb-2 border-b border-[#DCD6C9] text-center">
             <div class="text-left pl-1">Composer</div>
             <div>Birth Year</div>
@@ -397,32 +377,29 @@
 
           <div id="guess-rows" class="flex flex-col gap-2 pt-2.5"></div>
 
-          <div id="empty-board-msg" class="py-8 text-center text-xs font-serif-display italic text-[#78756E] border-b border-[#DCD6C9]">
-            Play the excerpt above and enter your first guess.
-          </div>
         </div>
       </div>
     </section>
   </main>
 
   <!-- Quiet Colophon Footer -->
-  <footer class="w-full max-w-[740px] mx-auto px-5 py-6 mt-4 border-t border-[#EAE5DA] text-[11px] text-[#78756E] flex items-center justify-between gap-2">
-    <span class="font-serif-display italic">Cadenza · Conservatoire Edition</span>
-    <span class="font-mono">Audio via Wikimedia Commons</span>
+  <footer class="py-6 border-t border-[#EAE5DA] flex items-center justify-between gap-2">
+    <span id="archive-subtitle">Classical recordings</span>
+    <span>Audio via Wikimedia Commons</span>
   </footer>
 
   <!-- Toast -->
   <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-[2px] bg-[#22201C] text-[#F9F7F2] text-xs font-mono tracking-wide shadow-md opacity-0 pointer-events-none transition-opacity duration-200"></div>
 
   <!-- Guide Modal -->
-  <div id="modal-help" class="hidden fixed inset-0 z-50 bg-[#22201C]/40 backdrop-blur-sm flex items-center justify-center p-4">
+  <dialog id="modal-help" aria-label="Guide">
     <div class="bg-[#F9F7F2] rounded-[2px] max-w-md w-full p-6 shadow-xl border border-[#CFC8B9] max-h-[90vh] overflow-y-auto">
       <div class="flex items-baseline justify-between pb-3 mb-4 border-b border-[#DCD6C9]">
         <h3 class="font-serif-display text-lg text-[#22201C]">Guide</h3>
-        <button type="button" data-close-modal="modal-help" class="text-xs font-mono text-[#78756E] hover:text-[#22201C]" aria-label="Close guide">Close [×]</button>
+        <button type="button" data-close-modal="modal-help" class="text-xs font-mono text-[#78756E] hover:text-[#22201C]" aria-label="Close guide">Close</button>
       </div>
       <div class="space-y-3.5 text-xs sm:text-sm text-[#3D3B35] leading-relaxed">
-        <p>Listen to the real concert recording excerpt and identify the <strong>composer</strong> within <strong>6 guesses</strong>.</p>
+        <p>Name the <strong>composer</strong> in six guesses.</p>
         <p><strong>Friend challenges.</strong> Play five rounds on one invite. The player who solves in fewer guesses earns a point. Tied composer guesses earn no round point. Once your opponent joins, solve the composer first and name the piece while they are still guessing for one extra point. Once both players finish, either can start the next round. The higher score wins the match.</p>
         <div class="border-l-2 border-[#DCD6C9] pl-3 space-y-2 text-xs">
           <p><strong class="text-[#2E5E4E]">Exact (Green):</strong> Matches the mystery composer on that metric.</p>
@@ -435,21 +412,21 @@
         </p>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Stats Modal -->
-  <div id="modal-stats" class="hidden fixed inset-0 z-50 bg-[#22201C]/40 backdrop-blur-sm flex items-center justify-center p-4">
+  <dialog id="modal-stats" aria-label="Statistics">
     <div class="bg-[#F9F7F2] rounded-[2px] max-w-sm w-full p-6 shadow-xl border border-[#CFC8B9]">
       <div class="flex items-baseline justify-between pb-3 mb-4 border-b border-[#DCD6C9]">
         <h3 class="font-serif-display text-lg text-[#22201C]">Record</h3>
-        <button type="button" data-close-modal="modal-stats" class="text-xs font-mono text-[#78756E] hover:text-[#22201C]" aria-label="Close statistics">Close [×]</button>
+        <button type="button" data-close-modal="modal-stats" class="text-xs font-mono text-[#78756E] hover:text-[#22201C]" aria-label="Close statistics">Close</button>
       </div>
       <div id="stats-content"></div>
       <div class="mt-4 pt-3 border-t border-[#DCD6C9] flex justify-end">
         <button id="btn-reset-stats" type="button" class="text-[11px] font-mono text-[#8C4A47] hover:underline">Reset Record</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
@@ -991,10 +968,9 @@
       const elBtnSubmit = document.getElementById('btn-submit-guess');
       const elInputFeedback = document.getElementById('input-feedback');
       const elGuessRows = document.getElementById('guess-rows');
-      const elEmptyBoard = document.getElementById('empty-board-msg');
       const elRevealCard = document.getElementById('reveal-card');
       const elVisualizerCanvas = document.getElementById('visualizer-canvas');
-      const elVisualizerLabel = document.getElementById('visualizer-label');
+
       const elToast = document.getElementById('toast');
       const elModeStatus = document.getElementById('mode-status');
       const modeButtons = document.querySelectorAll('[data-game-mode]');
@@ -1019,35 +995,27 @@
       }
 
       function updatePlaybackUI() {
+        lastFrame = 0;
         const piece = getCurrentPiece();
         const total = audioEngine.getPieceDuration(piece);
         elTimeTotal.textContent = formatTime(total);
+        elExcerptStatus.classList.toggle('stream-error', Boolean(audioEngine.errorMsg));
 
         if (audioEngine.isLoading) {
           elIconPlay.classList.remove('hidden');
           elIconPause.classList.add('hidden');
           elBtnPlayText.textContent = 'Loading...';
-          elExcerptStatus.textContent = 'Streaming concert recording...';
-          elVisualizerLabel.classList.remove('opacity-0');
-          elVisualizerLabel.textContent = 'Tuning Orchestra...';
+          elExcerptStatus.textContent = 'Loading recording…';
         } else if (audioEngine.isPlaying) {
           elIconPlay.classList.add('hidden');
           elIconPause.classList.remove('hidden');
           elBtnPlayText.textContent = 'Stop';
-          elExcerptStatus.textContent = 'Now playing real concert recording...';
-          elVisualizerLabel.classList.add('opacity-0');
+          elExcerptStatus.textContent = 'Playing';
         } else {
           elIconPlay.classList.remove('hidden');
           elIconPause.classList.add('hidden');
-          elBtnPlayText.textContent = activeChallenge ? 'Play on this device' : 'Play Excerpt';
-          elExcerptStatus.textContent = audioEngine.errorMsg
-            ? audioEngine.errorMsg
-            : (state.status === 'playing'
-              ? 'Press Play to hear the mystery recording'
-              : activeChallenge?.hideTitle ? 'Listen again to identify the piece' : 'Piece revealed — press Play to listen again');
-          elVisualizerLabel.classList.remove('opacity-0');
-          elVisualizerLabel.textContent = state.status === 'playing' ? 'Listening Stage Ready'
-            : activeChallenge?.hideTitle ? 'Name the piece' : piece.title;
+          elBtnPlayText.textContent = activeChallenge ? 'Play on this device' : 'Play excerpt';
+          elExcerptStatus.textContent = audioEngine.errorMsg || (activeChallenge?.hideTitle ? 'Listen again to identify the piece' : '');
           elTimeCurrent.textContent = '0:00';
           elProgressFill.style.width = '0%';
         }
@@ -1070,7 +1038,7 @@
           return;
         }
         elPieceCounter.textContent = `Question ${state.soloNumber}`;
-        elDiffBadge.textContent = `Fig. ${state.soloNumber}. Conservatoire`;
+        elDiffBadge.textContent = '';
       }
 
       function renderModeStatus() {
@@ -1092,22 +1060,7 @@
       }
 
       function renderGuessPips() {
-        elGuessPips.innerHTML = '';
-        for (let i = 0; i < MAX_GUESSES; i++) {
-          const dot = document.createElement('span');
-          dot.className = 'w-2 h-2 rounded-full transition-colors';
-          if (i < state.guesses.length) {
-            const isWin = state.guesses[i].eval.nameRes.status === 'exact';
-            dot.classList.add(isWin ? 'bg-[#2E5E4E]' : 'bg-[#8C4A47]');
-          } else {
-            dot.classList.add('bg-transparent', 'border', 'border-[#B8B0A0]');
-          }
-          elGuessPips.appendChild(dot);
-        }
-        const label = document.createElement('span');
-        label.className = 'text-[11px] font-mono text-[#78756E] ml-1.5 tabular-nums';
-        label.textContent = `${state.guesses.length}/${MAX_GUESSES}`;
-        elGuessPips.appendChild(label);
+        elGuessPips.textContent = `${state.guesses.length} of ${MAX_GUESSES} guesses`;
       }
 
       function renderHintBar() {
@@ -1116,19 +1069,21 @@
         elBtnHint.hidden = elBtnSkip.hidden = scoredMode;
         elBtnGiveUp.textContent = scoredMode ? 'Give up' : 'Reveal';
 
-        if (scoredMode) {
+        if (state.status !== 'playing') {
+          elHintDisplay.textContent = '';
+          elBtnHint.hidden = true;
+        } else if (scoredMode) {
           elHintDisplay.textContent = modeRun?.mode === 'setlist' && !activeChallenge
-            ? `${piece.excerptDuration}-second excerpt · ${MAX_GUESSES} guesses`
-            : 'Six guesses to identify the composer.';
+            ? `${piece.excerptDuration}-second excerpt`
+            : 'Who composed this piece?';
         } else if (state.hintRevealed) {
           elHintDisplay.innerHTML = `
-            <span class="italic font-serif-display text-[#8C4A47] mr-1">Note:</span>
             <span class="text-[#3D3B35]">${piece.year === 'Archive' ? `Form: <strong>${piece.key}</strong> · Scoring: <strong>${piece.instrumentation}</strong>` : `Composed <strong>${piece.year}</strong> · Key: <strong>${piece.key}</strong> · Scoring: <strong>${piece.instrumentation}</strong>`}</span>
           `;
           elBtnHint.disabled = true;
           elBtnHint.classList.add('opacity-35', 'cursor-not-allowed');
         } else {
-          elHintDisplay.innerHTML = '<span class="text-[#78756E] italic font-serif-display">Hint reveals scoring and form or composition date.</span>';
+          elHintDisplay.textContent = 'Who composed this piece?';
           elBtnHint.disabled = state.status !== 'playing';
           elBtnHint.classList.toggle('opacity-35', state.status !== 'playing');
           elBtnHint.classList.toggle('cursor-not-allowed', state.status !== 'playing');
@@ -1147,12 +1102,6 @@
 
       function renderGuessRows(animateLastIndex = -1) {
         elGuessRows.innerHTML = '';
-        if (state.guesses.length === 0) {
-          elEmptyBoard.classList.remove('hidden');
-          return;
-        }
-        elEmptyBoard.classList.add('hidden');
-
         state.guesses.forEach((entry, rowIdx) => {
           const ev = entry.eval;
           const row = document.createElement('div');
@@ -1588,35 +1537,33 @@
       // =========================================================================
       const vizCtx = elVisualizerCanvas.getContext('2d');
       let rafId = null;
-      let idlePhase = 0;
+      let lastFrame = 0;
+      let waveWidth = 0;
+      let waveHeight = 0;
 
       function resizeCanvas() {
         const rect = elVisualizerCanvas.parentElement.getBoundingClientRect();
+        waveWidth = rect.width;
+        waveHeight = rect.height;
+        lastFrame = 0;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         elVisualizerCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
         elVisualizerCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
         vizCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
-      function drawVisualizer() {
-        const rect = elVisualizerCanvas.parentElement.getBoundingClientRect();
-        const w = rect.width;
-        const h = rect.height;
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const spectrum = new Uint8Array(64);
+      new ResizeObserver(resizeCanvas).observe(elVisualizerCanvas.parentElement);
+      function drawVisualizer(now = performance.now()) {
+        rafId = requestAnimationFrame(drawVisualizer);
+        const w = waveWidth;
+        const h = waveHeight;
+        if (!w || !h || now - lastFrame < (audioEngine.isPlaying ? 32 : 65)) return;
+        if (lastFrame && !audioEngine.isPlaying) return;
+        lastFrame = now;
 
         vizCtx.clearRect(0, 0, w, h);
-
-        // Draw fine ink 5-line musical staff on paper
-        vizCtx.strokeStyle = 'rgba(61, 59, 53, 0.12)';
-        vizCtx.lineWidth = 1;
-        const staffTop = h * 0.24;
-        const staffGap = (h * 0.52) / 4;
-        for (let i = 0; i < 5; i++) {
-          const y = Math.round(staffTop + i * staffGap) + 0.5;
-          vizCtx.beginPath();
-          vizCtx.moveTo(0, y);
-          vizCtx.lineTo(w, y);
-          vizCtx.stroke();
-        }
 
         if (audioEngine.isPlaying) {
           const prog = audioEngine.getProgress();
@@ -1624,37 +1571,23 @@
           elProgressFill.style.width = `${(prog.ratio * 100).toFixed(1)}%`;
         }
 
-        if (audioEngine.isPlaying && audioEngine.analyser) {
-          const freqData = new Uint8Array(audioEngine.analyser.frequencyBinCount);
-          audioEngine.analyser.getByteFrequencyData(freqData);
-
-          const barCount = Math.min(56, freqData.length);
-          const barW = (w - 16) / barCount;
-          for (let i = 0; i < barCount; i++) {
-            const val = freqData[i] / 255;
-            const barH = Math.max(2, val * (h * 0.76));
-            const x = 8 + i * barW + barW * 0.25;
-            const y = (h - barH) / 2;
-
-            vizCtx.fillStyle = i % 3 === 0 ? '#8C4A47' : '#3D3B35';
-            vizCtx.fillRect(x, y, Math.max(1.5, barW * 0.45), barH);
-          }
-        } else {
-          // Minimalist mathematical sine trace on paper
-          idlePhase += 0.018;
-          vizCtx.strokeStyle = 'rgba(140, 74, 71, 0.45)';
-          vizCtx.lineWidth = 1.25;
+        // A five-line staff at rest. Each line follows a frequency band.
+        const live = !reducedMotion.matches && audioEngine.isPlaying && audioEngine.analyser;
+        if (live) audioEngine.analyser.getByteFrequencyData(spectrum);
+        vizCtx.lineWidth = 1;
+        vizCtx.strokeStyle = '#e5cca1';
+        for (let i = 0; i < 5; i++) {
+          const energy = live ? spectrum[2 + i * 5] / 255 : 0;
+          const phase = live ? now / 620 : 0;
           vizCtx.beginPath();
-          for (let x = 0; x <= w; x += 3) {
-            const env = Math.sin((x / w) * Math.PI);
-            const y = h / 2 + Math.sin(x * 0.022 + idlePhase) * 7 * env;
-            if (x === 0) vizCtx.moveTo(x, y);
-            else vizCtx.lineTo(x, y);
+          for (let x = 0; x <= w + 2; x += 2) {
+            const t = x / w;
+            const wave = Math.sin(t * 15 + i * .48 + phase) * Math.sin(Math.PI * t);
+            vizCtx.lineTo(x, h * (.5 + (i - 2) * .085 + wave * (.16 + energy * .15)));
           }
           vizCtx.stroke();
         }
 
-        rafId = requestAnimationFrame(drawVisualizer);
       }
 
       // =========================================================================
@@ -1724,24 +1657,24 @@
 
       // Modals
       document.getElementById('btn-help').addEventListener('click', () => {
-        document.getElementById('modal-help').classList.remove('hidden');
+        document.getElementById('modal-help').showModal();
       });
 
       document.getElementById('btn-stats').addEventListener('click', () => {
         renderStatsModal();
-        document.getElementById('modal-stats').classList.remove('hidden');
+        document.getElementById('modal-stats').showModal();
       });
 
       document.querySelectorAll('[data-close-modal]').forEach(btn => {
         btn.addEventListener('click', () => {
-          document.getElementById(btn.dataset.closeModal).classList.add('hidden');
+          document.getElementById(btn.dataset.closeModal).close();
         });
       });
 
       ['modal-help', 'modal-stats'].forEach(id => {
         const modal = document.getElementById(id);
         modal.addEventListener('click', (e) => {
-          if (e.target === modal) modal.classList.add('hidden');
+          if (e.target === modal) modal.close();
         });
       });
 
@@ -1787,13 +1720,11 @@
         if (rafId) cancelAnimationFrame(rafId);
         drawVisualizer();
         const elSub = document.getElementById('archive-subtitle');
-        if (elSub) elSub.textContent = `Loading ${TARGET_PIECES}-piece archive (${PIECES.length} ready)...`;
-        archiveLoader.expandToTarget((count, finished) => {
+        if (elSub) elSub.textContent = `${PIECES.length} recordings`;
+        archiveLoader.expandToTarget(count => {
           renderDifficultyBar();
           if (elSub) {
-            elSub.textContent = finished
-              ? `${count} Deep-Cut Classical Excerpts`
-              : `Loading ${TARGET_PIECES}-piece archive (${count} / ${TARGET_PIECES})...`;
+            elSub.textContent = `${count} recordings`;
           }
         });
       };

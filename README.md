@@ -28,7 +28,7 @@ Then visit `http://localhost:8000`.
 **Cloudflare Pages:** Connect the repository to your Pages project. Set the production branch to `main`, the framework preset to **None**, and the build output directory to `public`. Leave the root directory blank and set this build command:
 
 ```sh
-mkdir -p public && cp index.html ./*.js public/
+mkdir -p public && cp index.html game.css ./*.js public/
 ```
 
 For friend challenges, create a D1 database called `cadenza` in Cloudflare and apply the schema from the repository root:

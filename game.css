@@ -1,0 +1,188 @@
+:root {
+  --forest: #193f35;
+  --cream: #fff6de;
+  --rule: #dcd7ca;
+  --muted: #6f6b61;
+  --close: #96692e;
+}
+body { background: #f8f6f0; color: #242923; }
+body > .masthead, body > main, body > footer {
+  width: min(100% - 40px, 760px);
+  max-width: none;
+  margin-inline: auto;
+  padding-inline: 0;
+}
+button, a, input { transition: color .18s, background-color .18s, box-shadow .18s, opacity .18s; }
+button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible {
+  outline: 2px solid #b07c39;
+  outline-offset: 3px;
+}
+.masthead, .masthead nav, .masthead button, .transport, .timeline, .volume,
+.clues, .player-top, #guess-pips, .player-title, #btn-submit-guess, #btn-hint {
+  display: flex;
+  align-items: center;
+}
+.masthead, .player-top, .clues { justify-content: space-between; }
+.masthead { padding-block: 26px 20px; border-bottom: 1px solid var(--rule); }
+.masthead h1 {
+  font: 500 clamp(2.35rem, 5.2vw, 3.2rem)/1 Georgia, serif;
+  letter-spacing: -.04em;
+  color: var(--forest);
+}
+.masthead nav { gap: 22px; }
+.masthead nav button { gap: 7px; font-size: 14px; min-height: 40px; }
+.masthead nav button:hover { color: #8c4a47; }
+.masthead #account-button { font: 500 20px Georgia,serif; background: var(--forest); color: var(--cream); }
+body > main { gap: 22px; padding-block: 16px 32px; }
+main section[aria-label="Multiplayer"] { border: 0; padding: 0; font-size: 14px; }
+#game-modes { gap: 24px; }
+#game-modes button { min-height: 38px; color: var(--muted); border-bottom-width: 2px; }
+#game-modes [aria-pressed=true] { color: var(--forest); border-color: var(--forest); font-weight: 650; }
+#challenge-create, #challenge-join {
+  border: 1px solid #b6c1b4;
+  border-radius: 6px;
+  padding: 8px 14px;
+  color: var(--forest);
+  font-size: 13px;
+}
+#challenge-create:hover, #challenge-join:hover { background: #e7ece3; text-decoration: none; }
+#mode-status, #challenge-status { margin-top: 12px; color: #615e54; font-size: 13px; }
+#challenge-heading { font-size: 20px; }
+#challenge-chat, #completed-rounds { border-top: 1px solid var(--rule); padding-top: 10px; }
+#chat-log { line-height: 1.7; }
+#chat-form input, #challenge-link, #piece-title { background: #fffdf8; border-radius: 6px; font-size: 16px; }
+#challenge-next, #chat-send, #submit-title, #btn-next-piece { background: var(--forest); color: white; border-radius: 6px; }
+.player {
+  background: var(--forest);
+  color: var(--cream);
+  border-radius: 4px;
+  padding: 22px 26px 24px;
+}
+.player-top, .player-title { gap: 12px; }
+.player-title { flex-wrap: wrap; }
+.player #piece-counter { margin: 0; font: normal 24px/1.2 Georgia,serif; letter-spacing: -.025em; }
+#difficulty-badge { color: #d0dbce; font: italic 15px Georgia,serif; }
+#guess-pips { font-size: 13px; color: #ede8d9; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.waveform { height: clamp(80px, 12vw, 112px); margin: 4px -26px 8px; }
+#visualizer-canvas { width: 100%; height: 100%; display: block; }
+#excerpt-status:not(.stream-error) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stream-error { color: #ffd6bc; font-size: 14px; margin-bottom: 14px; }
+.transport { gap: 14px; }
+#btn-play {
+  color: #12372d;
+  background: var(--cream);
+  border-radius: 4px;
+  padding: 0 19px;
+  height: 44px;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#btn-play:hover { background: #efd59a; }
+#btn-play svg { width: 16px; height: 16px; }
+#btn-replay, #btn-mute { color: var(--cream); min-height: 38px; padding: 6px; }
+#btn-replay:hover, #btn-mute:hover { color: #edc483; }
+.timeline { flex: 1; gap: 12px; }
+.timeline span { color: #e0e6dc; font-size: 12px; }
+.timeline > div { background: #ffffff42; height: 4px; border-radius: 4px; }
+#progress-fill { background: #edcb8c; }
+.volume { gap: 4px; }
+.volume svg { width: 18px; height: 18px; }
+#volume-slider { accent-color: var(--cream); }
+.clues { margin-top: 10px; gap: 8px; }
+#hint-display { font: italic 16px/1.4 Georgia,serif; color: #615f54; }
+.clues button { padding-block: 8px; font-size: 13px; }
+#btn-hint[hidden] { display: none; }
+#btn-hint { gap: 4px; color: var(--forest); }
+#guess-input-section > div > div:first-child { min-width: 0; }
+#guess-input-section svg { flex-shrink: 0; }
+#guess-input-section .relative > svg { position: absolute; top: 17px; left: 16px; color: #827e74; pointer-events: none; }
+#composer-input { font-size: 16px; padding: 0 16px 0 45px; height: 54px; background: #fffefb; border-radius: 4px; }
+#composer-input:focus, #piece-title:focus { border-color: var(--forest); box-shadow: 0 0 0 3px #264d3e12; }
+#composer-input::placeholder { color: #76736b; }
+#btn-submit-guess { border-radius: 4px; padding-inline: 25px; gap: 12px; background: var(--forest); font-size: 15px; }
+#btn-submit-guess:disabled { opacity: .65; }
+#btn-submit-guess:hover:enabled { background: #285846; }
+#input-feedback:empty { display: none; }
+#autocomplete-list { border-radius: 4px; }
+#reveal-card, #title-bonus-form { padding: 16px; background: #f1eee5; border: 0; border-radius: 4px; }
+section[aria-label="Deduction Table"] { margin-top: 8px; }
+section[aria-label="Deduction Table"] h2 { font-size: 24px; letter-spacing: -.03em; }
+section[aria-label="Deduction Table"] > div:first-child { border-color: #9d9d8d; }
+section[aria-label="Deduction Table"] h2 + div { line-height: 1.5; font-family: inherit; font-size: 13px; color: #5c5e54; }
+section[aria-label="Deduction Table"] h2 + div span span { border-radius: 3px; }
+.deduction-grid > .grid, #guess-rows > .grid { grid-template-columns: 1.25fr .85fr 1fr 1fr; }
+.deduction-grid > .grid { font-weight: 550; line-height: 1.45; font-family: inherit; font-size: 11px; color: #68685d; }
+#guess-rows > .grid > div { min-width: 0; border-radius: 6px; overflow-wrap: anywhere; padding-block: 12px; }
+#guess-rows > .grid > div > div:first-child { font-size: 14px; }
+#guess-rows > .grid > div > div:last-child { font-size: 12px; opacity: .92; }
+section[aria-label="Deduction Table"]:has(#guess-rows:empty) { display: none; }
+body > footer { color: #736e63; font-size: 12px; margin-top: 0; }
+#modal-help, #modal-stats {
+  margin: auto;
+  width: min(28rem, 100% - 32px);
+  max-height: 90dvh;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+#modal-stats { width: min(24rem, 100% - 32px); }
+#modal-help::backdrop, #modal-stats::backdrop { background: #10251e66; }
+[data-close-modal] { min-height: 36px; font: inherit; font-size: 14px; }
+::selection { background: #e6d4ab; color: var(--ink); }
+input { caret-color: var(--forest); }
+@media (max-width: 620px) {
+  body > .masthead, body > main, body > footer { width: calc(100% - 32px); }
+  .masthead { padding-block: 18px 14px; }
+  .masthead nav { gap: 6px; }
+  .masthead nav button { width: 38px; justify-content: center; }
+  .masthead nav button:not(#account-button) span { display: none; }
+  #game-modes { gap: 14px; }
+  #challenge-create, #challenge-join { padding: 7px 10px; }
+  body > main { gap: 16px; padding-top: 12px; }
+  .player { padding: 18px; }
+  .player #piece-counter { font-size: 21px; }
+  .player-title { gap: 4px 10px; }
+  .waveform { margin-inline: -18px; }
+  .transport { flex-wrap: wrap; gap: 8px; }
+  .timeline { order: -1; flex-basis: 100%; margin-bottom: 4px; }
+  .volume { margin-left: auto; }
+  #btn-play { padding-inline: 14px; font-size: 13px; }
+  #volume-slider { width: 52px; }
+  .clues { flex-wrap: wrap; margin-top: 12px; gap: 2px 8px; }
+  .clues button { font-size: 14px; }
+  #hint-display { font-size: 15px; }
+  #btn-submit-guess { padding-inline: 16px; }
+  .deduction-grid > .grid, #guess-rows > .grid { grid-template-columns: 1.15fr .8fr 1fr 1.05fr; gap: 4px; }
+  .deduction-grid > .grid { font-size: 10px; letter-spacing: 0; text-transform: none; }
+  #guess-rows > .grid > div { padding: 10px 4px; }
+  #guess-rows > .grid > div > div:first-child { font-size: 12px; }
+  #guess-rows > .grid > div > div:last-child { font-size: 10px; }
+  section[aria-label="Deduction Table"] h2 { font-size: 21px; }
+  section[aria-label="Deduction Table"] h2 + div { gap: 8px; font-size: 12px; }
+  body > footer { font-size: 11px; flex-wrap: wrap; }
+}
+@media (max-width: 380px) {
+  .volume { gap: 0; }
+  #volume-slider { width: 42px; }
+  .transport { gap: 4px; }
+  #btn-play { padding-inline: 10px; }
+  #composer-input { padding-left: 32px; padding-right: 5px; }
+  #guess-input-section .relative > svg { left: 8px; }
+  #game-modes { gap: 10px; }
+  #game-modes button, #challenge-create { font-size: 12px; }
+  #challenge-create { padding-inline: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+@media (max-width: 420px) {
+  #players .account-head { padding-inline: 12px; }
+  .round-table { font-size: 12px; overflow-wrap: anywhere; }
+  .round-table th { font-size: 11px; }
+  #title-bonus-form > div { flex-direction: column; }
+}
+@media (min-width: 600px) {
+  #players { right: max(20px, calc((100vw - 760px) / 2)); top: 5.6rem; }
+}
