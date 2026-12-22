@@ -386,3 +386,31 @@ input { caret-color: var(--forest); }
   #players .player-views button { padding-inline: 0; font-size: 12px; }
   #archive-list li { gap: 4px; }
 }
+
+#group-create, #group-start {
+  color: var(--forest);
+  font-size: 13px;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+#group-create:hover { text-decoration: underline; text-underline-offset: 4px; }
+#group-start { background: var(--forest); color: var(--cream); border-radius: 6px; }
+#group-start:disabled { opacity: .45; }
+#group-scores:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  margin-top: 14px;
+  padding: 12px 0;
+  border-block: 1px solid var(--rule);
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#group-scores strong { display: block; color: var(--forest); font-size: 15px; overflow-wrap: anywhere; }
+#opponent-guesses { white-space: pre-line; }
+.group-table td, #match-score { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .round-table.group-table tbody tr { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .round-table.group-table td:nth-child(3)::before { content: 'Round point'; }
+  .round-table.group-table td:nth-child(4)::before { content: 'Title bonus'; }
+}

@@ -1,3 +1,4 @@
+import { groupGame } from '../../../lib/group-game.js';
 import { syncRatings } from '../../../lib/elo.js';
 import { ensureInvitations, ensureCasualRooms } from '../../../lib/invitations.js';
 import { currentAccount } from '../../../lib/account-session.js';
@@ -422,12 +423,13 @@ async function rematch(db, id, tokenHash, now, request, data) {
 async function handleChallenge({ request, env, params }) {
   const [id, action, ...rest] = params.route || [];
   const method = request.method;
-  const isRoom = id && uuid.test(id) && !rest.length;
+  const group = id?.startsWith('g-') && uuid.test(id.slice(2));
+  const isRoom = id && (group || uuid.test(id)) && !rest.length;
   const isCreate = id === 'create' && !action && !rest.length && method === 'POST';
   const isRematch = isRoom && action === 'rematch' && ['GET','POST'].includes(method);
   const isChat = isRoom && action === 'chat' && ['GET', 'POST'].includes(method);
   const isRead = isRoom && (!action || action === 'preview') && method === 'GET';
-  const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next', 'title'].includes(action);
+  const isAction = isRoom && method === 'POST' && (['join', 'guess', 'forfeit', 'next', 'title'].includes(action) || (group && ['start','leave','close'].includes(action)));
   if (!isCreate && !isRead && !isAction && !isChat && !isRematch) return error('Unknown challenge route.', 404);
   if (!env.CHALLENGE_DB) return error('Multiplayer is unavailable until its database is connected.', 503);
 
@@ -435,7 +437,7 @@ async function handleChallenge({ request, env, params }) {
   if (!token || !uuid.test(token)) return error('A valid player token is required.', 401);
 
   let data;
-  if (isCreate || ((isChat || isRematch) && method === 'POST') || ['guess', 'next', 'title'].includes(action) || (action === 'forfeit' && request.body)) {
+  if (isCreate || ((isChat || isRematch) && method === 'POST') || ['guess', 'next', 'title', 'close'].includes(action) || (action === 'forfeit' && request.body)) {
     try {
       data = await request.json();
     } catch {
@@ -447,6 +449,11 @@ async function handleChallenge({ request, env, params }) {
   const now = Date.now();
   try {
     const tokenHash = await hashToken(token);
+    if (group || (isCreate && typeof data?.id === 'string' && data.id.startsWith('g-') && uuid.test(data.id.slice(2)))) {
+      const account = isCreate || action === 'join' ? await currentAccount(request,db) : null;
+      return await groupGame({ db, id: isCreate ? data.id : id, action: isCreate ? 'create' : action,
+        method, hash: tokenHash, account, now, data: data || {}, json, error });
+    }
     if (isCreate) {
       if (typeof data?.id !== 'string' || !uuid.test(data.id)) return error('Invalid challenge ID.', 400);
       return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db), data.friend, data.casual);
