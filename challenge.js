@@ -11,6 +11,10 @@
     const status = document.getElementById('challenge-status');
     const error = document.getElementById('challenge-error');
     const create = document.getElementById('challenge-create');
+    const groupCreate = document.getElementById('group-create');
+    const start = document.getElementById('group-start');
+    const closeRound = document.getElementById('group-close');
+    const scores = document.getElementById('group-scores');
     const casual = () => document.getElementById('game-type').value === 'casual';
     const join = document.getElementById('challenge-join');
     const leave = document.getElementById('challenge-leave');
@@ -31,7 +35,7 @@
     let replayButton = null;
     const tokens = new Map();
     const requestedId = new URL(location.href).searchParams.get('challenge');
-    let id = roomIdPattern.test(requestedId || '') ? requestedId : null;
+    let id = roomIdPattern.test(requestedId?.replace(/^g-/, '') || '') ? requestedId : null;
     let room = null;
     let busy = false;
     let refreshing = false;
@@ -140,7 +144,7 @@
           const row = document.createElement('p');
           const label = document.createElement('strong');
           row.classList.toggle('mine', message.mine);
-          label.textContent = message.mine ? 'You' : 'Opponent';
+          label.textContent = message.mine ? 'You' : message.name || 'Opponent';
           row.append(label, message.body);
           chatLog.append(row);
           if (!message.mine && message.id > session.seen) session.unread++;
@@ -176,12 +180,25 @@
     function summary() {
       if (!room) {
         if (!id || unavailable) return '';
+        if (inviteMode === 'group') return 'Casual group game for up to five players. Join the lobby to play.';
         if (inviteMode === 'rated') return 'Rated challenge. Joining while signed in counts toward Elo.';
         if (inviteMode === 'casual') return 'Casual challenge. Your rating won’t change.';
         if (inviteMode === 'guest') return 'Guest challenge. Your rating won’t change.';
         return 'Checking challenge…';
       }
       if (room.result) return '';
+      if (room.group) {
+        if (room.lobby) return room.host ? 'Copy the link for up to four friends. Start when everyone is here.' : 'Waiting for the host to start.';
+        if (room.roundResult) {
+          const last = room.history.at(-1);
+          return (last.winners.length ? 'Round point · ' + last.winners.join(', ') : 'Nobody solved this round.') +
+            (last.titleWinner ? ' · Title bonus for ' + last.titleWinner : '');
+        }
+        if (room.titleBonus === 'open') return 'Name the piece before someone else solves the composer.';
+        if (room.titleBonus === 'earned') return 'You earned the title bonus. Waiting for the group.';
+        if (room.you.status !== 'playing') return 'Waiting for the remaining players.';
+        return 'Fewest guesses wins. Solve first for a chance at the title bonus.';
+      }
       if (room.invited && !room.opponent) return 'Challenge sent. Waiting for ' + room.invited + ' to join.';
       if (room.titleBonus === 'exhausted') return 'No title guesses left. Waiting for your opponent.';
       if (room.titleBonus === 'waiting') return 'Composer solved. Share your invite to open the title bonus when your opponent joins.';
@@ -294,7 +311,7 @@
           recording.appendChild(work);
           const guesses = document.createElement('details');
           const summary = document.createElement('summary');
-          summary.textContent = r.opponentGuesses ? 'Compare guesses' : 'Your guesses';
+          summary.textContent = r.opponentGuesses || r.others?.length ? 'Compare guesses' : 'Your guesses';
           guesses.append(summary);
           function addList(label, composers, titles) {
             const line = document.createElement('p');
@@ -306,6 +323,7 @@
           }
           addList('You', r.myGuesses, r.myTitles);
           if (r.opponentGuesses) addList('Opponent', r.opponentGuesses, r.opponentTitles);
+          for (const other of r.others || []) addList(other.name, other.guesses, other.titles);
           recording.appendChild(guesses);
           if (allowReplay) {
             const button = document.createElement('button');
@@ -317,6 +335,12 @@
             button.addEventListener('click', () => toggleReplay(button, piece));
             recording.appendChild(button);
           }
+        }
+        if (room.group) {
+          row.insertCell().textContent = r.you ?? 'Unsolved';
+          row.insertCell().textContent = r.winners.join(', ') || 'None';
+          row.insertCell().textContent = r.titleWinner || 'None';
+          return;
         }
         for (const side of ['you', 'opponent']) {
           row.insertCell().textContent = (r[side] ?? 'Unsolved') + (r.bonus === side ? ' (+1 title)' : '');
@@ -350,7 +374,7 @@
     }
 
     async function checkRematch() {
-      if (!room?.result || busy || document.hidden || pollingRematch || rematchState.nextRoom) return;
+      if (room?.group || !room?.result || busy || document.hidden || pollingRematch || rematchState.nextRoom) return;
       const version = revision;
       pollingRematch = true;
       try {
@@ -376,11 +400,13 @@
 
     function renderFinal() {
       displayRematch({});
+      rematch.hidden = !!room.group;
       checkRematch();
       const { result, tally } = room;
       final.dataset.result = result;
       title.textContent = {win:'You won', loss:'Your opponent won', draw:'Match drawn'}[result];
-      document.getElementById('match-score').textContent = 'You ' + tally.you + '  ·  Opponent ' + tally.opponent;
+      if (room.group) title.textContent = room.leaders.length > 1 ? 'Tie for first' : result === 'win' ? 'You won' : room.leaders[0] + ' won';
+      document.getElementById('match-score').textContent = room.group ? groupScore() : 'You ' + tally.you + '  ·  Opponent ' + tally.opponent;
       const rating = document.getElementById('match-elo');
       const elo = room.elo;
       const signed = n => (n > 0 ? '+' : '') + n;
@@ -397,6 +423,38 @@
       renderHistory(document.getElementById('match-history'), true);
     }
 
+    function groupScore() {
+      return room.standings.filter(p => !p.left).sort((a,b) => b.score - a.score)
+        .map(p => p.name + ' ' + p.score).join(' · ');
+    }
+
+    function renderGroup() {
+      groupCreate.hidden = create.hidden;
+      closeRound.hidden = !room?.canClose;
+      closeRound.disabled = busy;
+      start.hidden = !room?.lobby || !room.host;
+      start.disabled = busy || (room?.standings?.length || 0) < 2;
+      groupCreate.disabled = busy;
+      scores.hidden = !room?.group || !!room.result;
+      chatInput.placeholder = room?.group ? 'Message the group' : 'Message your opponent';
+      chatInput.setAttribute('aria-label', chatInput.placeholder);
+      for (const table of document.querySelectorAll('.round-table')) {
+        table.classList.toggle('group-table', !!room?.group);
+        const cells = table.tHead.rows[0].cells;
+        cells[2].textContent = room?.group ? 'Round point' : 'Opponent';
+        cells[3].textContent = room?.group ? 'Title bonus' : 'Result';
+      }
+      if (scores.hidden) return;
+      scores.replaceChildren(...room.standings.map((player,i) => {
+        const item = document.createElement('li');
+        const name = document.createElement('strong');
+        name.textContent = player.name + (player.mine ? ' (you)' : '');
+        item.append(name, player.left ? 'Left' : room.lobby ? (i ? 'Ready' : 'Host') :
+          player.score + (player.score === 1 ? ' point' : ' points') + (player.finished ? ' · Done' : ''));
+        return item;
+      }));
+    }
+
     function render() {
       renderChat();
       const isFinal = Boolean(room?.result);
@@ -404,11 +462,12 @@
       document.getElementById('round-heading').hidden = !id;
       document.getElementById('match-type').textContent = room?.casual ? 'Casual' : room?.opponent && !isFinal
         ? (room.ranked ? 'Rated' : 'Unranked') : '';
-      heading.textContent = room && !isFinal ? 'Round ' + room.round + ' of ' + room.total : 'Friend challenge';
-      document.getElementById('match-line').hidden = !room || isFinal;
-      document.getElementById('match-points').textContent = room ? room.tally.you + ' : ' + room.tally.opponent : '';
+      heading.textContent = room?.lobby ? 'Group game · ' + room.standings.length + '/5' : room && !isFinal ? 'Round ' + room.round + ' of ' + room.total : 'Friend challenge';
+      document.getElementById('match-line').hidden = !room || isFinal || !!room.group;
+      document.getElementById('match-points').textContent = room?.tally ? room.tally.you + ' : ' + room.tally.opponent : '';
       modes.hidden = modeStatus.hidden = Boolean(id);
       create.hidden = Boolean(id && !unavailable);
+      renderGroup();
       create.textContent = id ? 'New challenge' : 'Challenge a friend';
       join.hidden = !id || Boolean(room) || unavailable;
       leave.hidden = !id;
@@ -427,7 +486,7 @@
       }
       listen.hidden = !key;
       final.hidden = !isFinal;
-      share.hidden = !room || Boolean(room.invited) || Boolean(room.opponent) || unavailable;
+      share.hidden = room?.group ? !room.lobby || room.standings.length >= 5 : !room || Boolean(room.invited) || Boolean(room.opponent) || unavailable;
       if (!share.hidden) invite.value = urlFor(id).href;
       status.textContent = summary();
       const guesses = document.getElementById('opponent-guesses');
@@ -436,8 +495,13 @@
       guesses.hidden = !names.length && !titles?.length;
       const line = 'Opponent’s guesses: ' + names.join(', ') + (titles?.length ? ' · Titles: ' + titles.join(' · ') : '');
       if (guesses.textContent !== line) guesses.textContent = line;
+      if (room?.group) {
+        const lines = room.standings.filter(p => p.guesses.length).map(p => p.name + ' · ' + p.guesses.join(', '));
+        guesses.hidden = !lines.length;
+        guesses.textContent = lines.join('\n');
+      }
       gameScreen.forEach(section => {
-        section.hidden = isFinal || Boolean(id && !room && !unavailable)
+        section.hidden = isFinal || !!room?.lobby || Boolean(id && !room && !unavailable)
           || (section.id === 'guess-input-section' && !bonus.hidden);
       });
     }
@@ -458,7 +522,10 @@
       id = nextRoom.id;
       room = nextRoom;
       unavailable = false;
-      onRoom(room, animate);
+      if (room.lobby) {
+        onLeave();
+        audio.stop();
+      } else onRoom(room, animate);
       if (showFinal) renderFinal();
       else if (historyChanged && !room.result) {
         document.getElementById('completed-label').textContent = 'Completed rounds (' + room.history.length + ')';
@@ -563,6 +630,21 @@
       });
     });
 
+    closeRound.addEventListener('click', () => act(async () => {
+      if (confirm('End the round for everyone? Unfinished players will score zero.')) {
+        accept(await request(id + '/close', tokenFor(id), 'POST', {round:room.round}));
+      }
+    }));
+    start.addEventListener('click', () => act(async () => {
+      accept(await request(id + '/start', tokenFor(id), 'POST'));
+    }));
+    groupCreate.addEventListener('click', () => act(async () => {
+      requireSecureConnection();
+      const target = 'g-' + crypto.randomUUID();
+      const game = await request('create',tokenFor(target,true),'POST',{id:target});
+      history.replaceState(null,'',urlFor(target));
+      accept(game);
+    }));
     const createLink = () => act(async () => {
       requireSecureConnection();
       pendingCreation ||= crypto.randomUUID();
@@ -585,6 +667,7 @@
 
     document.getElementById('match-copy').addEventListener('click', () => {
       if (!room?.result) return;
+      if (room.group) return copyScore('Cadenza · ' + groupScore());
       const outcomes = { win: 'W', loss: 'L', draw: 'D' };
       const result = { win: 'Victory', loss: 'Defeat', draw: 'Draw' }[room.result];
       const bonuses = side => room.history.filter(r => r.bonus === side).length;
@@ -595,7 +678,7 @@
       ].join('\n'));
     });
 
-    again.addEventListener('click', () => create.click());
+    again.addEventListener('click', () => room.group ? groupCreate.click() : create.click());
     next.addEventListener('click', () => act(async () => {
       accept(await request(id + '/next', tokenFor(id), 'POST', { round: room.round }));
     }));
@@ -605,7 +688,12 @@
       accept(await request(id + '/join', tokenFor(id, true), 'POST'));
     }));
 
-    leave.addEventListener('click', () => {
+    leave.addEventListener('click', () => act(async () => {
+      if (room?.group && !room.result) {
+        if (!room.lobby && !confirm('Leave this match? You’ll forfeit your remaining rounds.')) return;
+        await request(id + '/leave', tokenFor(id), 'POST');
+      }
+      inviteMode = '';
       resetReplay();
       revision += 1;
       id = null;
@@ -615,7 +703,7 @@
       history.replaceState(null, '', urlFor(null));
       onLeave();
       render();
-    });
+    }));
 
     copy.addEventListener('click', async () => {
       try {
@@ -630,7 +718,8 @@
 
     if (requestedId && !id) error.textContent = 'This challenge link is invalid.';
     render();
-    window.setInterval(refresh, 8000);
+    window.setInterval(() => { if (room?.group) refresh(); }, 2500);
+    window.setInterval(() => { if (!room?.group) refresh(); }, 8000);
     document.addEventListener('visibilitychange', refresh);
     refresh();
 

@@ -136,7 +136,7 @@
       .standings { font-size:.75rem; }
     }
   </style>
-  <link rel="stylesheet" href="game.css?v=club-1">
+  <link rel="stylesheet" href="game.css?v=group-1">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
   <header class="masthead">
@@ -268,6 +268,9 @@
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <button id="challenge-create" type="button" class="font-medium text-[#8C4A47] hover:underline underline-offset-4 disabled:opacity-35">Challenge a friend</button>
+          <button id="group-create" type="button">Group game</button>
+          <button id="group-close" type="button" hidden>End round</button>
+          <button id="group-start" type="button" hidden>Start game</button>
           <button id="challenge-join" type="button" hidden class="font-medium text-[#8C4A47] hover:underline underline-offset-4 disabled:opacity-35">Join challenge</button>
           <button id="challenge-leave" type="button" hidden class="hover:underline underline-offset-4 disabled:opacity-35">Leave challenge</button>
         </div>
@@ -276,6 +279,7 @@
       <div id="match-line" hidden aria-label="Match score">
         <span>You</span><strong id="match-points"></strong><span>Opponent</span>
       </div>
+      <ul id="group-scores" hidden aria-label="Group standings"></ul>
       <p id="challenge-status" role="status" class="mt-1 empty:hidden"></p>
       <div id="listen-after-round" hidden>
         <div class="round-actions">
@@ -461,6 +465,7 @@
       </div>
       <div class="space-y-3.5 text-xs sm:text-sm text-[#3D3B35] leading-relaxed">
         <p>Name the <strong>composer</strong> in six guesses.</p>
+        <p><strong>Group games.</strong> Share one link with up to four friends. Start when everyone has joined. Each player tied for the fewest guesses to solve earns a point. The first solver has three tries to name the piece before anyone else solves. After three minutes, a finished player can end a stalled round. Group games are casual.</p>
         <p><strong>Friend challenges.</strong> Play five rounds on one invite. The player who solves in fewer guesses earns a point. Tied composer guesses earn no round point. Solve the composer first to get three guesses at the title. Name it before your opponent finishes to earn a bonus point. Solve the composer to see your opponent’s composer guesses. Their title guesses stay hidden until the round ends. Once both players finish, either can start the next round. The higher score wins. Choose Rematch to play again if both players agree.</p>
         <div class="border-l-2 border-[#DCD6C9] pl-3 space-y-2 text-xs">
           <p><strong class="text-[#2E5E4E]">Exact (Green):</strong> Matches the mystery composer on that metric.</p>
@@ -491,7 +496,7 @@
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
-  <script src="challenge.js?v=club-1"></script>
+  <script src="challenge.js?v=group-1"></script>
   <script>
     (function () {
       'use strict';
@@ -1754,7 +1759,7 @@
         onRoom(room, animate) {
           const newRound = room.id !== activeChallenge?.id || room.round !== activeChallenge?.round;
           if (room.result) audioEngine.stop();
-          const hideTitle = ['open', 'waiting', 'exhausted'].includes(room.titleBonus);
+          const hideTitle = (room.group && !room.roundResult) || ['open', 'waiting', 'exhausted'].includes(room.titleBonus);
           if (!newRound && hideTitle === activeChallenge.hideTitle && room.you.status === state.status && room.you.guesses.length === state.guesses.length) return;
 
           if (newRound) {
