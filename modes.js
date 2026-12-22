@@ -9,14 +9,24 @@
   const sessionRecords = new Map();
 
   function read(key) {
+    if (sessionRecords.has(key)) return JSON.parse(sessionRecords.get(key));
     let value;
     try { value = localStorage.getItem(key); } catch {}
-    try { return JSON.parse(value ?? sessionRecords.get(key) ?? 'null'); } catch { return null; }
+    try { return JSON.parse(value ?? 'null'); } catch { return null; }
   }
 
   function write(key, value) {
     const record = JSON.stringify(value);
-    try { localStorage.setItem(key, record); } catch { sessionRecords.set(key, record); }
+    try { localStorage.setItem(key, record); sessionRecords.delete(key); } catch { sessionRecords.set(key, record); }
+  }
+
+  function drawPiece(pool) {
+    const key = 'cadenza_recordings_v1';
+    const saved = read(key);
+    const history = Array.isArray(saved) ? saved.filter(file => typeof file === 'string') : [];
+    const piece = pickPiece(pool, Math.random, history);
+    write(key, [piece.commonsFile, ...history.filter(file => file !== piece.commonsFile)].slice(0, 1500));
+    return piece;
   }
 
   function dayKey(day) {
@@ -78,7 +88,7 @@
 
     let pool = CURATED_PIECES.slice();
     const rounds = setlistLengths.map(() => {
-      const piece = pickPiece(pool);
+      const piece = drawPiece(pool);
       pool = pool.filter(candidate => candidate.composerId !== piece.composerId);
       return newRound(piece.id);
     });
@@ -130,6 +140,6 @@
   }
 
   globalThis.CadenzaModes = {
-    daily, setlist, currentPiece, totals, complete, persist, bestSetlist, dailyStreak
+    drawPiece, daily, setlist, currentPiece, totals, complete, persist, bestSetlist, dailyStreak
   };
 })();

@@ -127,9 +127,41 @@ test('accounts, mutual friendships and durable ranked match results', async () =
   assert.equal((await profile(session)).friends[0].wins,1);
   assert.equal((await profile(bob)).friends[0].played,1);
   assert.equal((await profile(bob)).friends[0].wins,0);
+  const stats = async (cookie,handle) => (await call(account,'player',{cookie,search:'?handle='+handle})).json();
+  const aliceStats = await stats(session,'Alice');
+  assert.equal(aliceStats.peak,1216);
+  assert.equal(aliceStats.wins,1);
+  assert.equal(aliceStats.self,true);
+  assert.equal((await stats(session,'Bob')).peak,1200);
+  assert.deepEqual((await stats(null,'Bob')).recent,[{rating:1184,delta:-16,result:'L'}]);
+  assert.equal((await call(account,'archive')).status,401);
+  const archive = async cookie => (await call(account,'archive',{cookie})).json();
+  assert.deepEqual((await archive(session)).rows,[{room:id,handle:'Bob',rating:1216,delta:16,result:'Win'}]);
+  const casual = crypto.randomUUID();
+  const createCasual = async (room,mode) => (await call(challenge,'create',{token:host,cookie:session,data:{id:room,friend:'Bob',casual:mode}})).json();
+  assert.equal((await createCasual(casual,true)).casual,true);
+  assert.equal((await createCasual(casual,false)).casual,true);
+  const preview = async room => (await call(challenge,room+'/preview',{token:crypto.randomUUID()})).json();
+  assert.deepEqual(await preview(casual),{mode:'casual'});
+  assert.deepEqual(await preview(id),{mode:'rated'});
+  assert.equal((await profile(bob)).invites[0].casual,1);
+  const joined = await (await call(challenge,casual+'/join',{token:guest,cookie:bob,method:'POST'})).json();
+  assert.equal(joined.ranked,false);
+  for (let round=1;round<=5;round++) {
+    for (const token of [host,guest]) await call(challenge,casual+'/forfeit',{token,data:{round}});
+    if (round<5) await call(challenge,casual+'/next',{token:guest,data:{round}});
+  }
+  await call(challenge,casual+'/rematch',{token:host,cookie:session,data:{token:nextHost}});
+  const repeat = await (await call(challenge,casual+'/rematch',{token:guest,cookie:bob,data:{token:nextGuest}})).json();
+  assert.equal((await (await call(challenge,repeat.nextRoom,{token:nextHost})).json()).casual,true);
+  assert.equal((await archive(bob)).rows.length,1);
+  assert.equal((await stats(session,'Alice')).played,1);
+  const draws = sql.prepare('SELECT piece_id FROM challenge_rounds').all();
+  assert.equal(new Set(draws.map(row => row.piece_id)).size, draws.length);
   // A guest match still plays normally and cannot enter either leaderboard.
   const guestRoom = crypto.randomUUID();
   assert.equal((await call(challenge,'create',{token:host,data:{id:guestRoom}})).status,200);
+  assert.deepEqual(await preview(guestRoom),{mode:'guest'});
   assert.equal((await call(challenge,guestRoom+'/join',{token:guest,cookie:bob,method:'POST'})).status,200);
   for (let round=1; round<=5; round++) {
     for (const token of [host,guest]) await call(challenge,guestRoom+'/forfeit',{token,data:{round}});
@@ -139,6 +171,7 @@ test('accounts, mutual friendships and durable ranked match results', async () =
   assert.equal(sql.prepare('SELECT count(*) AS n FROM elo_history').get().n,2);
   assert.equal(sql.prepare('SELECT count(*) AS n FROM ranked_matches').get().n,1);
   sql.exec('DELETE FROM challenges');
+  assert.equal((await archive(session)).rows[0].room,null);
   const board=async (cookie,scope) => (await call(account,'standings',{cookie,search:'?scope='+scope})).json();
   const ranks=(await board(session,'friends')).rows;
   assert.deepEqual(ranks.map(p=>[p.rating,p.place]),[[1216,1],[1184,2]]);

@@ -218,25 +218,33 @@
 
   // Give Baroque at most one of the six periods' share. Keep the relative
   // frequency of the other periods, including those with very few recordings.
-  function pickPiece(pool, random = Math.random, played) {
+  function pickPiece(pool, random = Math.random, history = []) {
     const baroque = [];
     const other = [];
     for (const piece of pool) {
       (COMPOSER_MAP[piece.composerId].period === 'Baroque' ? baroque : other).push(piece);
     }
     const share = Math.min(1 / 6, baroque.length / pool.length);
-    const group = !other.length || random() < share ? baroque : other;
-    let available = group;
-    if (played) {
-      available = group.filter(piece => !played.has(piece.id));
-      if (!available.length) {
-        for (const piece of group) played.delete(piece.id);
-        available = group;
-      }
+    // History is newest first. Archive IDs change as Commons batches arrive.
+    const age = new Map(history.map((file, i) => [file, i]));
+    const recent = new Set(history.slice(0, 60));
+    const lastFew = new Set(history.slice(0, 4));
+    const composers = new Set(pool.filter(p => lastFew.has(p.commonsFile)).map(p => p.composerId));
+    const fresh = piece => !recent.has(piece.commonsFile);
+    const preferBaroque = !other.length || random() < share;
+    let group = (preferBaroque ? baroque : other).filter(fresh);
+    if (!group.length) group = (preferBaroque ? other : baroque).filter(fresh);
+    // Tiny pools can fit entirely inside the cooldown.
+    if (!group.length) return pool.reduce((a, b) => age.get(a.commonsFile) > age.get(b.commonsFile) ? a : b);
+
+    let choices = group.filter(p => !age.has(p.commonsFile));
+    if (!choices.length) {
+      group.sort((a, b) => age.get(b.commonsFile) - age.get(a.commonsFile));
+      choices = group.slice(0, Math.ceil(group.length / 4));
     }
-    const piece = available[Math.floor(random() * available.length)];
-    if (played) played.add(piece.id);
-    return piece;
+    const different = choices.filter(p => !composers.has(p.composerId));
+    if (different.length) choices = different;
+    return choices[Math.floor(random() * choices.length)];
   }
 
   globalThis.CadenzaCatalog = { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece };

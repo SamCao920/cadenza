@@ -136,7 +136,7 @@
       .standings { font-size:.75rem; }
     }
   </style>
-  <link rel="stylesheet" href="game.css?v=elo-1">
+  <link rel="stylesheet" href="game.css?v=club-1">
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#8C4A47]/15 selection:text-[#22201C]">
   <header class="masthead">
@@ -160,6 +160,7 @@
     <div id="player-controls">
       <div class="player-views" role="group" aria-label="Player views">
         <button id="login-view" type="button" aria-controls="login-panel" aria-pressed="true">Sign in</button>
+        <button id="profile-view" type="button" aria-controls="profile-panel" aria-pressed="false" hidden>Profile</button>
         <button id="rankings-view" type="button" aria-controls="ranking-panel" aria-pressed="false">Leaderboard</button>
         <button id="friends-view" type="button" aria-controls="friends-panel" aria-pressed="false" hidden>Friends</button>
         <button id="settings-view" type="button" aria-controls="settings-panel" aria-pressed="false" hidden>Settings</button>
@@ -176,6 +177,25 @@
           <button id="local-switch" type="button">Create account</button>
         </form>
         <a id="player-login" hidden>Continue with GitHub</a>
+      </section>
+      <section id="profile-panel" hidden aria-label="Player profile">
+        <button id="profile-back" type="button" hidden></button>
+        <h3 id="profile-name"></h3>
+        <p id="profile-summary"></p>
+        <figure id="rating-trend" hidden>
+          <figcaption id="rating-caption"></figcaption>
+          <svg viewBox="0 0 340 90" role="img" aria-labelledby="rating-caption">
+            <path d="M0 15H340M0 45H340M0 75H340" stroke="#ded9cb" fill="none"/>
+            <polyline id="rating-line" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/>
+            <circle id="rating-dot" r="3.5" fill="currentColor"/>
+          </svg>
+          <div id="profile-form" aria-label="Recent results"></div>
+        </figure>
+        <section id="archive" hidden aria-label="Your ranked matches">
+          <h3>Match history</h3>
+          <ol id="archive-list"></ol>
+          <button id="archive-more" type="button" hidden>Show older matches</button>
+        </section>
       </section>
       <section id="settings-panel" aria-label="Account settings" hidden>
         <form id="rename-form">
@@ -209,6 +229,11 @@
           <div><input id="friend-name" required maxlength="80" placeholder="Player name">
           <button type="submit">Send request</button></div>
         </form>
+        <div class="challenge-mode">
+          <label for="game-type">New challenges</label>
+          <select id="game-type" aria-describedby="mode-explanation"><option value="rated">Rated</option><option value="casual">Casual</option></select>
+        </div>
+        <p id="mode-explanation" class="account-note">Both players must sign in for Elo to count.</p>
         <ul id="friends-list"></ul>
         <p id="friends-empty" class="account-note" hidden>No friends or requests yet.</p>
         <button id="create-link" type="button">Create invite link</button>
@@ -220,14 +245,14 @@
         <p id="ranking-empty"></p>
         <details class="account-note" id="elo-guide">
           <summary>How Elo works</summary>
-          <p>Everyone starts at 1,200. Complete a five-round match with both players signed in to appear here.</p>
+          <p>Everyone starts at 1,200. Complete a rated match with both players signed in to appear here.</p>
           <p>Beat an equally rated player to gain 16 points. Beating a stronger player earns more. A draw favors the lower-rated player. Only the final result counts.</p>
         </details>
       </section>
       <footer hidden><button type="button" id="players-refresh">Refresh</button></footer>
     </div>
   </section>
-  <script defer src="players.js?v=elo-1"></script>
+  <script defer src="players.js?v=club-1"></script>
 
   <!-- Main Single-Column Reading & Listening Flow -->
   <main class="flex-1 flex flex-col">
@@ -466,12 +491,12 @@
 
   <script src="catalog.js"></script>
   <script src="modes.js"></script>
-  <script src="challenge.js?v=elo-1"></script>
+  <script src="challenge.js?v=club-1"></script>
   <script>
     (function () {
       'use strict';
 
-      const { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES, pickPiece } = globalThis.CadenzaCatalog;
+      const { COMPOSERS, COMPOSER_MAP, CURATED_PIECES, MAX_GUESSES } = globalThis.CadenzaCatalog;
       const PIECES = CURATED_PIECES.slice();
       const CURATED_PIECE_MAP = Object.fromEntries(CURATED_PIECES.map(piece => [piece.id, piece]));
       const DIFF_LABEL = 'Conservatoire · Hard';
@@ -912,9 +937,9 @@
         } catch (_) {}
       }
 
-      const playedSolo = new Set();
+      const modes = globalThis.CadenzaModes;
       const state = {
-        soloPiece: pickPiece(PIECES, Math.random, playedSolo),
+        soloPiece: modes.drawPiece(PIECES),
         soloNumber: 1,
         guesses: [], // array of { composer, eval }
         status: 'playing', // 'playing' | 'won' | 'lost'
@@ -927,7 +952,6 @@
       let modeRun = null;
       let activeChallenge = null;
       let suspendedRound = null;
-      const modes = globalThis.CadenzaModes;
 
       function getCurrentPiece() {
         if (activeChallenge) return CURATED_PIECE_MAP[activeChallenge.pieceId];
@@ -1366,7 +1390,7 @@
 
       function advancePiece() {
         if (activeChallenge || modeRun) return;
-        state.soloPiece = pickPiece(PIECES, Math.random, playedSolo);
+        state.soloPiece = modes.drawPiece(PIECES);
         state.soloNumber += 1;
         applyRound();
         restartPlayback();
