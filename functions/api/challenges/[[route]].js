@@ -1,5 +1,5 @@
 import { syncRatings } from '../../../lib/elo.js';
-import { ensureInvitations } from '../../../lib/invitations.js';
+import { ensureInvitations, ensureCasualRooms } from '../../../lib/invitations.js';
 import { currentAccount } from '../../../lib/account-session.js';
 import '../../../catalog.js';
 import { matchesPieceTitle } from '../../../lib/piece-titles.js';
@@ -25,14 +25,23 @@ async function hashToken(token) {
 }
 
 async function readRoom(db, id, now) {
-  const [seats, rounds] = await db.batch([
+  const load = () => db.batch([
     db.prepare(`
-      SELECT c.piece_id, p.account_id, p.seat, p.token_hash, p.guesses, p.status
+      SELECT c.piece_id, cr.room IS NOT NULL AS casual, p.account_id, p.seat, p.token_hash, p.guesses, p.status
       FROM challenges c JOIN challenge_players p ON p.challenge_id = c.id
+      LEFT JOIN casual_rooms cr ON cr.room=c.id
       WHERE c.id = ? AND c.expires_at > ?
     `).bind(id, now),
     db.prepare('SELECT * FROM challenge_rounds WHERE challenge_id = ? ORDER BY round_no').bind(id)
   ]);
+  let data;
+  try { data = await load(); }
+  catch (err) {
+    if (!/no such table: (?:main\.)?casual_rooms/i.test(err.message)) throw err;
+    await ensureCasualRooms(db);
+    data = await load();
+  }
+  const [seats, rounds] = data;
   if (!seats.results.length) return null;
   const players = seats.results;
   let invited = null;
@@ -71,7 +80,7 @@ async function readRoom(db, id, now) {
       if (player) player.titles = JSON.parse(row.answers);
     }
   }
-  return { id, invited, legacy, boards, round: boards.length, total: legacy ? 1 : matchLength, ...boards.at(-1) };
+  return { id, invited, casual: Boolean(players[0].casual), legacy, boards, round: boards.length, total: legacy ? 1 : matchLength, ...boards.at(-1) };
 }
 
 function score(player) {
@@ -125,7 +134,8 @@ function roomResponse(room, tokenHash) {
   const roundResult = completed(room) ? history.at(-1).result : null;
   return json({
     id: room.id, invited: room.invited, pieceId: room.pieceId, round: room.round, total: room.total,
-    ranked: room.total === matchLength && room.players.length === 2 && room.players.every(p => p.account_id != null),
+    casual: room.casual,
+    ranked: !room.casual && room.total === matchLength && room.players.length === 2 && room.players.every(p => p.account_id != null),
     history, tally, roundResult, titleBonus, titleRemaining: titleLimit - (you.titles?.length || 0),
     you: { guesses: you.guesses, status: you.status },
     opponent: opponent ? {
@@ -137,13 +147,26 @@ function roomResponse(room, tokenHash) {
   });
 }
 
-function choosePiece(boards) {
+async function choosePiece(db, boards, first, second) {
+  // Include recent public draws for anonymous players and link invites whose
+  // second seat isn't known yet. Only the server chooses rated material.
+  const { results } = await db.prepare(`
+    SELECT piece_id FROM challenge_rounds
+    WHERE rowid IN (SELECT rowid FROM challenge_rounds ORDER BY rowid DESC LIMIT 12)
+       OR challenge_id IN (
+         SELECT challenge_id FROM challenge_players WHERE account_id IN (?, ?)
+       )
+    ORDER BY rowid DESC LIMIT 240
+  `).bind(first ?? null, second ?? null).all();
+  const history = [...new Set(results.map(row => piecesById.get(row.piece_id)?.commonsFile).filter(Boolean))];
   const used = new Set(boards.map(board => piecesById.get(board.pieceId)?.composerId));
   const available = CURATED_PIECES.filter(piece => !used.has(piece.composerId));
-  return pickPiece(available);
+  return pickPiece(available, Math.random, history);
 }
 
-async function createRoom(db, id, tokenHash, now, account, friend) {
+async function createRoom(db, id, tokenHash, now, account, friend, casual) {
+  if (casual !== undefined && typeof casual !== 'boolean') return error('Invalid challenge mode.',400);
+  if (casual) await ensureCasualRooms(db);
   let recipient;
   if (friend !== undefined) {
     if (!account || typeof friend !== 'string') return error('Sign in to challenge a friend.',401);
@@ -153,7 +176,7 @@ async function createRoom(db, id, tokenHash, now, account, friend) {
     if (!recipient) return error('Choose an accepted friend.',403);
     await ensureInvitations(db);
   }
-  const piece = choosePiece([]);
+  const piece = await choosePiece(db, [], account?.id, recipient?.id);
   const statements = [
     db.prepare(`
       DELETE FROM challenges WHERE id IN (
@@ -164,6 +187,10 @@ async function createRoom(db, id, tokenHash, now, account, friend) {
       INSERT INTO challenges (id, piece_id, expires_at) VALUES (?, ?, ?)
       ON CONFLICT (id) DO NOTHING
     `).bind(id, piece.id, now + roomLifetime),
+    ...(casual ? [db.prepare(`INSERT INTO casual_rooms(room)
+      SELECT id FROM challenges WHERE id=? AND NOT EXISTS (
+        SELECT 1 FROM challenge_players WHERE challenge_id=?
+      ) ON CONFLICT DO NOTHING`).bind(id,id)] : []),
     db.prepare(`
       INSERT INTO challenge_rounds (challenge_id, round_no, piece_id, title_bonus_seat)
       SELECT id, 1, piece_id, 0 FROM challenges WHERE id = ?
@@ -212,7 +239,7 @@ async function joinRoom(db, id, tokenHash, now, account) {
 
 async function advance(db, room, tokenHash, now) {
   if (!completed(room) || room.round >= room.total) return error('This round cannot advance yet.', 409);
-  const piece = choosePiece(room.boards);
+  const piece = await choosePiece(db, room.boards, room.players[0].account_id, room.players[1].account_id);
   await db.prepare(`
     INSERT INTO challenge_rounds (challenge_id, round_no, piece_id, title_bonus_seat)
     SELECT id, ?, ?, 0 FROM challenges WHERE id = ? AND expires_at > ?
@@ -371,7 +398,7 @@ async function rematch(db, id, tokenHash, now, request, data) {
   }
   const account = await currentAccount(request,db);
   const accountId = account?.id === player.account_id ? player.account_id : null;
-  const piece = choosePiece(room.boards);
+  const piece = await choosePiece(db, room.boards, room.players[0].account_id, room.players[1].account_id);
   const ready = 'room=? AND host_hash IS NOT NULL AND guest_hash IS NOT NULL';
   await db.batch([
     db.prepare(`INSERT INTO rematches(room,next_room) VALUES(?,?) ON CONFLICT(room) DO NOTHING`)
@@ -383,6 +410,8 @@ async function rematch(db, id, tokenHash, now, request, data) {
       .bind(piece.id,now+roomLifetime,id),
     db.prepare(`INSERT INTO challenge_rounds(challenge_id,round_no,piece_id,title_bonus_seat)
       SELECT next_room,1,?,0 FROM rematches WHERE ${ready} ON CONFLICT DO NOTHING`).bind(piece.id,id),
+    ...(room.casual ? [db.prepare(`INSERT INTO casual_rooms(room)
+      SELECT next_room FROM rematches WHERE ${ready} ON CONFLICT DO NOTHING`).bind(id)] : []),
     ...['host','guest'].map((side,index) => db.prepare(`INSERT INTO challenge_players(challenge_id,seat,token_hash,account_id)
       SELECT next_room,?,${side}_hash,${side}_id FROM rematches WHERE ${ready} ON CONFLICT(challenge_id,seat) DO NOTHING`)
       .bind(index+1,id))
@@ -397,7 +426,7 @@ async function handleChallenge({ request, env, params }) {
   const isCreate = id === 'create' && !action && !rest.length && method === 'POST';
   const isRematch = isRoom && action === 'rematch' && ['GET','POST'].includes(method);
   const isChat = isRoom && action === 'chat' && ['GET', 'POST'].includes(method);
-  const isRead = isRoom && !action && method === 'GET';
+  const isRead = isRoom && (!action || action === 'preview') && method === 'GET';
   const isAction = isRoom && method === 'POST' && ['join', 'guess', 'forfeit', 'next', 'title'].includes(action);
   if (!isCreate && !isRead && !isAction && !isChat && !isRematch) return error('Unknown challenge route.', 404);
   if (!env.CHALLENGE_DB) return error('Multiplayer is unavailable until its database is connected.', 503);
@@ -420,13 +449,17 @@ async function handleChallenge({ request, env, params }) {
     const tokenHash = await hashToken(token);
     if (isCreate) {
       if (typeof data?.id !== 'string' || !uuid.test(data.id)) return error('Invalid challenge ID.', 400);
-      return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db), data.friend);
+      return await createRoom(db, data.id, tokenHash, now, await currentAccount(request, db), data.friend, data.casual);
     }
     if (isRematch) return await rematch(db,id,tokenHash,now,request,data);
     if (isChat) return await chat(db, id, tokenHash, now, method, data);
     if (action === 'join') return await joinRoom(db, id, tokenHash, now, await currentAccount(request, db));
 
     const room = await readRoom(db, id, now);
+    if (room && action === 'preview') {
+      const host = room.players.find(p => p.seat === 1);
+      return json({mode: room.casual ? 'casual' : room.legacy || host?.account_id == null ? 'guest' : 'rated'});
+    }
     if (isRead || !room) return roomResponse(room, tokenHash);
     const player = room.players.find(entry => entry.token_hash === tokenHash);
     if (!player) return roomResponse(room, tokenHash);
@@ -454,6 +487,7 @@ export async function onRequest(context) {
   const headers = context.request.headers;
   if (!response.ok) return response;
   const room = await response.clone().json();
+  if (room.result && !room.ranked) return json({...room,elo:null});
   if (room.result && room.total === matchLength) {
     const seatHash = await hashToken(headers.get('Authorization').slice(7));
     // The server's final verdict already includes round wins and title bonuses.

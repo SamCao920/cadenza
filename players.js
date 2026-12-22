@@ -59,6 +59,111 @@
   document.addEventListener('visibilitychange',checkInvites);
   document.addEventListener('cadenza-invites-changed',checkInvites);
 
+  let viewedPlayer = '';
+  let returnView = 'rankings';
+  let older = null;
+  function playerLink(name) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'player-link';
+    button.textContent = name;
+    button.setAttribute('aria-label', 'View profile of ' + name);
+    button.addEventListener('click', () => run(async () => {
+      returnView = currentView;
+      setView('profile');
+      viewedPlayer = name;
+      await showPlayer();
+    }));
+    return button;
+  }
+
+  function signed(value) {
+    return value > 0 ? '+' + value : String(value);
+  }
+
+  function plotRatings(results) {
+    byId('rating-trend').hidden = !results.length;
+    if (!results.length) return;
+    const start = results[0].rating - results[0].delta;
+    const values = [start,...results.map(game => game.rating)];
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const middle = (min+max)/2;
+    const points = values.map((value,i) => [6 + 328*i/results.length,45-(value-middle)*72/Math.max(32,max-min)]);
+    byId('rating-line').setAttribute('points',points.map(p=>p.join(',')).join(' '));
+    byId('rating-dot').setAttribute('cx',points.at(-1)[0]);
+    byId('rating-dot').setAttribute('cy',points.at(-1)[1]);
+    byId('rating-caption').textContent = (results.length === 1 ? 'Last match' : 'Last ' + results.length + ' matches')
+      + ' · ' + start + ' → ' + values.at(-1) + ' Elo';
+    const form = byId('profile-form');
+    form.replaceChildren();
+    for (const game of results.slice(-10)) {
+      const mark = document.createElement('span');
+      mark.dataset.outcome = game.result;
+      mark.textContent = game.result;
+      mark.title = ({W:'Win',D:'Draw',L:'Loss'})[game.result] + ' · ' + game.rating + ' Elo (' + signed(game.delta) + ')';
+      mark.setAttribute('aria-label',mark.title);
+      form.append(mark);
+    }
+  }
+
+  async function showArchive(cursor) {
+    const {rows,next} = await api('archive' + (cursor ? '?before=' + cursor : ''));
+    for (const game of rows) {
+      const row = document.createElement('li');
+      const result = document.createElement('strong');
+      result.textContent = game.result;
+      const name = document.createElement('span');
+      name.textContent = game.handle;
+      const rating = document.createElement('span');
+      rating.textContent = game.rating + ' (' + signed(game.delta) + ')';
+      row.append(result,name,rating);
+      let canReview = false;
+      try { canReview = game.room && localStorage.getItem('cadenza_challenge_' + game.room); } catch {}
+      if (canReview) {
+        const link = document.createElement('a');
+        const url = new URL(location.href);
+        url.searchParams.set('challenge',game.room);
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = 'Review';
+        link.setAttribute('aria-label','Review match against ' + game.handle + ' in a new tab');
+        row.append(link);
+      }
+      byId('archive-list').append(row);
+    }
+    older = next;
+    byId('archive-more').hidden = !older;
+    byId('archive').hidden = !byId('archive-list').childElementCount;
+  }
+
+  async function showPlayer() {
+    byId('profile-back').hidden = !viewedPlayer;
+    byId('profile-back').textContent = returnView === 'friends' ? 'Back to friends' : 'Back to leaderboard';
+    byId('profile-name').textContent = '';
+    byId('profile-summary').textContent = '';
+    byId('rating-trend').hidden = byId('archive').hidden = true;
+    byId('archive-list').replaceChildren();
+    const info = await api('player' + (viewedPlayer ? '?handle=' + encodeURIComponent(viewedPlayer) : ''));
+    const {played,wins,draws,peak,rating} = info;
+    byId('profile-name').textContent = (info.self ? 'Peak rating' : info.handle) + ' · ' + (info.self ? peak : rating) + ' Elo';
+    byId('profile-summary').textContent = !played ? 'No ranked matches yet.' :
+      (info.self ? '' : 'Peak ' + peak + ' · ') + wins + 'W · ' + (played-wins-draws) + 'L · ' + draws + 'D · ' +
+      Math.round(100*wins/played) + '% wins';
+    plotRatings(info.recent);
+    if (info.self && played) await showArchive();
+    panel.scrollTop = 0;
+  }
+
+  byId('profile-view').addEventListener('click', () => run(async () => {
+    setView('profile');
+    viewedPlayer = '';
+    await showPlayer();
+  }));
+  byId('archive-more').addEventListener('click', () => run(() => showArchive(older)));
+  byId('profile-back').addEventListener('click', () => setView(returnView));
+
   function showFriends(list) {
     const target = byId('friends-list');
     target.replaceChildren();
@@ -67,12 +172,13 @@
       const row = document.createElement('li');
       const identity = document.createElement('div');
       identity.className = 'friend-identity';
-      identity.textContent = friend.handle;
+      identity.append(playerLink(friend.handle));
       const invite = friend.accepted && invitations.find(i => i.handle === friend.handle);
       if (invite || !friend.accepted) {
         const note = document.createElement('small');
         note.textContent = invite ? (invite.outgoing ? 'Challenge sent' : 'Invited you to play')
           : friend.outgoing ? 'Request sent' : 'Friend request';
+        if (invite) note.textContent += invite.casual ? ' · Casual' : ' · Rated';
         identity.append(note);
       }
       if (friend.accepted && Number.isInteger(friend.rating)) {
@@ -134,7 +240,8 @@
       row.classList.toggle('my-standing', player.handle === owner);
       const losses = player.played - player.wins - player.draws;
       for (const value of [player.place,player.handle,player.rating,player.wins,player.draws,losses,player.played]) {
-        row.insertCell().textContent = value;
+        const cell = row.insertCell();
+        cell.append(row.cells.length === 2 ? playerLink(player.handle) : String(value));
       }
     }
     byId('ranking-empty').textContent = rows.length ? '' : 'No ranked matches yet.';
@@ -163,7 +270,8 @@
     byId('login-view').hidden = Boolean(profile.handle);
     byId('create-link').hidden = new URL(location.href).searchParams.has('challenge');
     owner = profile.handle || '';
-    byId('settings-view').hidden = !owner;
+    byId('profile-view').hidden = byId('settings-view').hidden = !owner;
+    if (!owner) byId('archive-list').replaceChildren();
     byId('password-settings').hidden = profile.provider !== 'password';
     byId('rename-note').textContent = profile.provider === 'github'
       ? 'This changes your Cadenza name only. You’ll still sign in with GitHub.'
@@ -189,6 +297,7 @@
   async function refresh() {
     await updateProfile();
     if (currentView === 'rankings') await showBoard();
+    if (currentView === 'profile') await showPlayer();
   }
 
   function switchLogin(create) {
@@ -255,6 +364,10 @@
       success('Other devices signed out.');
     });
   });
+  byId('game-type').addEventListener('change', event => {
+    byId('mode-explanation').textContent = event.target.value === 'casual'
+      ? 'Play without changing either rating.' : 'Both players must sign in for Elo to count.';
+  });
   const create = byId('challenge-create');
   create.addEventListener('click', event => {
     if (!owner || new URL(location.href).searchParams.has('challenge')) return;
@@ -270,6 +383,7 @@
   panel.addEventListener('toggle', async event => {
     if (event.newState !== 'open') {
       passwordInput.value = '';
+      if (currentView === 'profile' && viewedPlayer) setView(returnView);
       resetSettings();
       return;
     }

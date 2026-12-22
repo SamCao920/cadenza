@@ -11,6 +11,7 @@
     const status = document.getElementById('challenge-status');
     const error = document.getElementById('challenge-error');
     const create = document.getElementById('challenge-create');
+    const casual = () => document.getElementById('game-type').value === 'casual';
     const join = document.getElementById('challenge-join');
     const leave = document.getElementById('challenge-leave');
     const share = document.getElementById('challenge-share');
@@ -37,6 +38,7 @@
     let revision = 0;
     let pendingCreation = null;
     let unavailable = false;
+    let inviteMode = '';
 
     function urlFor(challengeId) {
       const url = new URL(location.href);
@@ -172,7 +174,13 @@
     document.addEventListener('visibilitychange', () => updateChat());
 
     function summary() {
-      if (!room) return id && !unavailable ? 'Join to hear the same excerpt on your own device.' : '';
+      if (!room) {
+        if (!id || unavailable) return '';
+        if (inviteMode === 'rated') return 'Rated challenge. Joining while signed in counts toward Elo.';
+        if (inviteMode === 'casual') return 'Casual challenge. Your rating won’t change.';
+        if (inviteMode === 'guest') return 'Guest challenge. Your rating won’t change.';
+        return 'Checking challenge…';
+      }
       if (room.result) return '';
       if (room.invited && !room.opponent) return 'Challenge sent. Waiting for ' + room.invited + ' to join.';
       if (room.titleBonus === 'exhausted') return 'No title guesses left. Waiting for your opponent.';
@@ -384,7 +392,7 @@
         };
         rating.replaceChildren(line('Your Elo',elo.rating,elo.delta), line('Opponent',elo.opponent,-elo.delta));
       } else {
-        rating.textContent = 'Unranked match. No Elo change.';
+        rating.textContent = room.casual ? 'Casual match. No Elo change.' : 'Unranked match. No Elo change.';
       }
       renderHistory(document.getElementById('match-history'), true);
     }
@@ -394,8 +402,8 @@
       const isFinal = Boolean(room?.result);
       completed.hidden = isFinal || !room?.history.length;
       document.getElementById('round-heading').hidden = !id;
-      document.getElementById('match-type').textContent = room?.opponent && !isFinal
-        ? (room.ranked ? 'Ranked' : 'Unranked') : '';
+      document.getElementById('match-type').textContent = room?.casual ? 'Casual' : room?.opponent && !isFinal
+        ? (room.ranked ? 'Rated' : 'Unranked') : '';
       heading.textContent = room && !isFinal ? 'Round ' + room.round + ' of ' + room.total : 'Friend challenge';
       document.getElementById('match-line').hidden = !room || isFinal;
       document.getElementById('match-points').textContent = room ? room.tally.you + ' : ' + room.tally.opponent : '';
@@ -407,6 +415,7 @@
       next.hidden = !room?.roundResult || isFinal;
       next.textContent = next.hidden ? 'Next round' : 'Start round ' + (room.round + 1);
       rematch.disabled = again.disabled = next.disabled = create.disabled = join.disabled = leave.disabled = busy;
+      if (!room && id && !inviteMode) join.disabled = true;
       bonus.hidden = room?.titleBonus !== 'open';
       submitTitle.disabled = busy;
       document.getElementById('title-remaining').textContent = bonus.hidden ? '' :
@@ -473,17 +482,35 @@
     async function refresh() {
       if (!id || busy || refreshing || unavailable || room?.result || document.hidden) return;
       const token = tokenFor(id);
-      if (!token) return;
+      if (!token && inviteMode) return;
       const version = revision;
       refreshing = true;
       try {
+        if (!token) {
+          const preview = await request(id + '/preview',crypto.randomUUID());
+          if (version === revision) {
+            inviteMode = preview.mode;
+            error.textContent = '';
+            render();
+          }
+          return;
+        }
         const nextRoom = await request(id, token);
         if (version === revision) {
           error.textContent = '';
           accept(nextRoom);
         }
       } catch (problem) {
-        if (version !== revision || (!room && problem.status === 403)) return;
+        if (version !== revision) return;
+        if (!room && problem.status === 403) {
+          if (!inviteMode) {
+            try {
+              const preview = await request(id + '/preview',crypto.randomUUID());
+              if (version === revision) { inviteMode = preview.mode; render(); }
+            } catch { if (version === revision) error.textContent = 'Could not check the challenge. Retrying…'; }
+          }
+          return;
+        }
         if (problem.status === 404) closeUnavailableRoom();
         error.textContent = problem.message;
         render();
@@ -528,7 +555,7 @@
         const target = invite?.room || crypto.randomUUID();
         const token = tokenFor(target,!invite?.outgoing);
         if (!token) throw new Error('Reopen this game on the device where you sent the invite.');
-        const game = !invite ? await request('create',token,'POST',{id:target,friend})
+        const game = !invite ? await request('create',token,'POST',{id:target,friend,casual:casual()})
           : invite.outgoing ? await request(target,token) : await request(target+'/join',token,'POST');
         history.replaceState(null,'',urlFor(game.id));
         accept(game);
@@ -539,7 +566,7 @@
     const createLink = () => act(async () => {
       requireSecureConnection();
       pendingCreation ||= crypto.randomUUID();
-      const nextRoom = await request('create', tokenFor(pendingCreation, true), 'POST', { id: pendingCreation });
+      const nextRoom = await request('create', tokenFor(pendingCreation, true), 'POST', { id: pendingCreation, casual:casual() });
       pendingCreation = null;
       history.replaceState(null, '', urlFor(nextRoom.id));
       accept(nextRoom);

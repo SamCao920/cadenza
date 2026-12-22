@@ -357,3 +357,32 @@ input { caret-color: var(--forest); }
   .standings :is(th,td) { padding-inline: 2px; }
   #round-heading:not([hidden]) { gap: 4px; flex-direction: column; }
 }
+
+.challenge-mode { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.challenge-mode label, #profile-panel h3 { font: 19px/1.3 Georgia,serif; overflow-wrap: anywhere; }
+#game-type { padding: 7px 12px; border-radius: 4px; border: 1px solid var(--rule); background: #fffdf8; }
+#mode-explanation { margin: 6px 0 14px; }
+#players #friends-list .player-link, #players .player-link {
+  text-align: left; color: var(--forest); font-weight: 550; min-height: 0; text-decoration: underline;
+  text-decoration-color: #abbbad; text-underline-offset: 3px; overflow-wrap: anywhere; white-space: normal;
+}
+#players .player-link:hover { text-decoration-color: currentColor; }
+#profile-summary { margin-top: 6px; font-size: 14px; }
+#profile-back, #archive-more, #archive-list a { font-size: 13px; color: var(--forest); text-decoration: underline; text-underline-offset: 3px; }
+#profile-back { margin-top: -10px; margin-bottom: 6px; }
+#rating-trend { margin: 18px 0 22px; padding-top: 12px; border-top: 1px solid var(--rule); }
+#rating-caption { font-size: 13px; color: #5c605a; }
+#rating-trend svg { display: block; width: 100%; color: var(--forest); margin: 6px 0; }
+#profile-form { display: flex; gap: 4px; }
+#profile-form span { text-align: center; width: 26px; font-size: 12px; line-height: 24px; background: #ede9df; }
+#profile-form [data-outcome=W] { color: #184736; background: #dae9de; }
+#profile-form [data-outcome=L] { color: #86382c; background: #f4e1da; }
+#archive-list { margin-top: 10px; }
+#archive-list li { display: grid; grid-template-columns: 38px 1fr auto 48px; align-items: center; font-size: 13px; gap: 8px; border-top: 1px solid var(--rule); padding-block: 12px; font-variant-numeric: tabular-nums; }
+#archive-list span:first-of-type { overflow-wrap: anywhere; }
+#archive-list a { text-align: right; }
+@media (max-width: 390px) {
+  #players .player-views { gap: 6px; }
+  #players .player-views button { padding-inline: 0; font-size: 12px; }
+  #archive-list li { gap: 4px; }
+}

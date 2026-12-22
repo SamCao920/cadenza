@@ -1,4 +1,4 @@
-import { ratingSql, syncRatings } from '../../../lib/elo.js';
+import { initialRating, ratingSql, syncRatings } from '../../../lib/elo.js';
 import { cancelInvite, pendingInvites } from '../../../lib/invitations.js';
 import { allowAttempt, passwordHash, validPassword, verifyPassword } from '../../../lib/player-password.js';
 import { cookieValue, currentAccount, digest } from '../../../lib/account-session.js';
@@ -177,6 +177,43 @@ async function standings(db, me, onlyFriends) {
   return (await (onlyFriends ? stmt.bind(me,me,me) : stmt).all()).results;
 }
 
+async function playerStats(db, user, url) {
+  const handle = url.searchParams.get('handle') || user?.handle;
+  if (!handle) return fail('Choose a player.',400);
+  const player = await db.prepare('SELECT id,handle FROM accounts WHERE handle=?').bind(handle).first();
+  if (!player) return fail('Player not found.',404);
+  await syncRatings(db);
+  const [summary,recent] = await db.batch([
+    db.prepare(`SELECT count(*) AS played, max(e.rating) AS peak,
+      coalesce(sum(m.winner=e.account_id),0) AS wins, count(*)-count(m.winner) AS draws
+      FROM elo_history e JOIN ranked_matches m ON m.room=e.room WHERE e.account_id=?`).bind(player.id),
+    db.prepare(`SELECT e.rating, e.delta,
+      CASE WHEN m.winner IS NULL THEN 'D' WHEN m.winner=e.account_id THEN 'W' ELSE 'L' END AS result
+      FROM elo_history e JOIN ranked_matches m ON m.room=e.room
+      WHERE e.account_id=? ORDER BY e.seq DESC LIMIT 30`).bind(player.id)
+  ]);
+  const totals = summary.results[0];
+  return json({handle:player.handle, self:user?.id===player.id, ...totals,
+    peak:Math.max(initialRating,totals.peak), rating:recent.results[0]?.rating ?? initialRating, recent:recent.results.reverse()});
+}
+
+async function archive(db, user, url) {
+  if (!user) return fail('Sign in to see your match history.',401);
+  const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+  if (!Number.isSafeInteger(before) || before<1) return fail('Invalid history page.',400);
+  await syncRatings(db);
+  const {results} = await db.prepare(`SELECT e.seq,e.rating,e.delta,a.handle,
+      CASE WHEN m.winner IS NULL THEN 'Draw' WHEN m.winner=e.account_id THEN 'Win' ELSE 'Loss' END AS result,
+      CASE WHEN c.expires_at>? THEN c.id END AS room
+    FROM elo_history e JOIN ranked_matches m ON m.room=e.room
+    JOIN accounts a ON a.id=CASE WHEN m.host=e.account_id THEN m.guest ELSE m.host END
+    LEFT JOIN challenges c ON c.id=e.room
+    WHERE e.account_id=? AND e.seq<? ORDER BY e.seq DESC LIMIT 11`)
+    .bind(Date.now(),user.id,before).all();
+  const next = results.length>10 ? results[9].seq : null;
+  return json({rows:results.slice(0,10).map(({seq,...row})=>row),next});
+}
+
 export async function onRequest({request,env,params}) {
   const [route,...rest] = params.route || [];
   const url = new URL(request.url);
@@ -188,6 +225,8 @@ export async function onRequest({request,env,params}) {
   try {
     if (request.method === 'GET' && ['login','callback'].includes(route)) return await login(request,env,url,route==='callback');
     const user = await currentAccount(request,db);
+    if (request.method === 'GET' && route === 'player') return await playerStats(db,user,url);
+    if (request.method === 'GET' && route === 'archive') return await archive(db,user,url);
     if (request.method === 'GET' && route === 'invites') return json({invites:user ? await pendingInvites(db,user.id) : []});
     if ((request.method === 'GET' && (route === 'standings' || (route === 'profile' && user))) ||
         (post && route === 'friends' && user)) await syncRatings(db);
